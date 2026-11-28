@@ -1010,12 +1010,18 @@ cat > "$TMP/upper.bib" <<'EOF'
 }
 @book{UppBok, Editor = {Roe, Rick}, Title = {Boken}, Publisher = {Förlag}, Year = {2020}}
 @incollection{UppKap, Author = {Doe, Jane}, Title = {Kapitlet}, Pages = {1--10}, CROSSREF = {UppBok}}
+@book{UppDubb, title = {Första}, TITLE = {Andra}, publisher = {F}, year = {2019}}
+@book{UppTom, author = {}, AUTHOR = {Late, Lisa}, title = {Boken}, publisher = {F}, year = {2019}}
 EOF
 urun() { "$PY" "$BIBBER" -b "$TMP/upper.bib" "$@" 2>/dev/null; }
 check "versala fältnamn: artikel" \
     "Liu, X. (2024). Titeln. *Tidskriften*, *15*(9)." "$(urun --lang en -k Upp2024)"
 check "versala fältnamn: crossref-arv" \
     "Doe, J. (2020). Kapitlet. In R. Roe (Ed.), *Boken* (pp. 1–10). Förlag." "$(urun --lang en -k UppKap)"
+check "versala fältnamn: dubblett, det första vinner" \
+    "*Första*. (2019). F." "$(urun --lang en -k UppDubb)"
+check "versala fältnamn: ett tomt första värde skuggar inte" \
+    "Late, L. (2019). *Boken*. F." "$(urun --lang en -k UppTom)"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

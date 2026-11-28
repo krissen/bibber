@@ -179,9 +179,11 @@ def library_to_dict(library):
             # AUTHOR som author), men resten av bibber slår upp dem med små
             # bokstäver; utan detta blev en post med AUTHOR = och TITLE =
             # "Unknown. (u.å.). Untitled." (#19). Skulle samma fält stå två
-            # gånger med olika skiftläge vinner det första, som för nycklar.
+            # gånger med olika skiftläge vinner det första som inte är tomt,
+            # som för nycklar; ett tomt `author = {}` får inte skugga ett
+            # senare AUTHOR med innehåll.
             name = field_key.lower()
-            if name not in entry_dict:
+            if name not in entry_dict or not str(entry_dict[name]).strip():
                 entry_dict[name] = field.value
         result[entry.key] = entry_dict  # Original case!
     return result
