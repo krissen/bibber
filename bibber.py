@@ -1040,6 +1040,8 @@ def generate_apa(entry, key=None):
     APA 7-formatering (svenska eller engelska efter LANGUAGE).
       - Upp till 20 författare/redaktörer, därefter '...' och sista namnet.
       - @book med 'editor' när 'author' saknas: 'Efternamn, F. (Red.).'
+      - Utan författare och redaktör (i kapitel: utan författare): titeln på
+        författarplatsen, 'Titel. (År).', med titelns egen kursiv eller raka form.
       - title + subtitle med kolon och versal efter kolon; titleaddon i hakparentes
         efter titeln (efter upplagan för böcker).
       - Tidskrift: *Tidskrift*, *volym*(nummer), sidor. Utan volym: *Tidskrift*, (nummer).
@@ -1056,8 +1058,21 @@ def generate_apa(entry, key=None):
     lab = _labels()
 
     # 1) Författare, eller redaktörer om författare saknas
-    raw_author = entry.get("author", "") or entry.get("editor", "")
+    # I ett kapitel är `editor` bokens redaktör, inte kapitlets upphovsman:
+    # ett kapitel utan författare får titeln på författarplatsen och
+    # redaktören i "I …"-ledet (LUB2026apa7nolistedauthor s. 1: Karyotype.
+    # (2015). In M. Allaby (Ed.), *A dictionary of ecology* …).
+    is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
+    if is_chapter:
+        raw_author = entry.get("author", "")
+    else:
+        raw_author = entry.get("author", "") or entry.get("editor", "")
     is_editor = bool(raw_author and not entry.get("author") and entry.get("editor"))
+    # Utan författare och redaktör flyttas titeln till författarplatsen
+    # (APA 7; PurdueOWLndapa7authors, avsnittet "Unknown author", s. 4;
+    # LUB2026apa7nolistedauthor s. 1; biblatex-apa:s author/editor-makro gör
+    # detsamma). Utan titel finns inget att flytta, och "Unknown" står kvar.
+    anonymous = not raw_author and bool(entry.get("title", "").strip())
     names = _person_list(raw_author) if raw_author else ["Unknown"]
     authors_str = _join_names(names)
     if is_editor:
@@ -1079,7 +1094,6 @@ def generate_apa(entry, key=None):
     edition = _edition(entry.get("edition", ""))
     # Utgivaren gäller hela verket: i ett kapitel är det redaktören, inte
     # kapitlets författare, som står som verkets upphovsman.
-    is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
     work_author = (entry.get("editor") or raw_author) if is_chapter else raw_author
     pub = _unless_author(safe_latex_to_text(entry.get("publisher", "")).strip(), work_author)
 
@@ -1107,7 +1121,11 @@ def generate_apa(entry, key=None):
         body = _tidy(body + "." + note_str)
         return _tidy_space(f"{body} {link}") if link else _tidy_space(body)
 
-    body = f"{authors_str} ({yr}). "
+    # Titelledet (titeln med översättning, upplaga, beskrivning m.m.) skrivs
+    # först i `body`; title_end markerar var det slutar, så att det kan flyttas
+    # till författarplatsen när verket saknar både författare och redaktör.
+    body = ""
+    title_end = 0
 
     # ===== Avhandlingar =====
     # En @misc räknas som avhandling bara när fältet `type` ger en etikett;
@@ -1124,13 +1142,14 @@ def generate_apa(entry, key=None):
             body += f"*{title}*{tr}{addon} [{bracket}]."
         else:
             body += f"*{title}*{tr}{addon}."
-        out = _tidy(body + note_str)
+        out = _tidy(_place_author(body, len(body), authors_str, yr, anonymous) + note_str)
         return f"{out} {link}" if link else out
 
     if et in ("incollection", "inbook"):
         raw_ed = entry.get("editor", "")
         bk = _join_title(entry.get("booktitle", ""), entry.get("booksubtitle", ""))
         body += f"{title}{tr}{addon}. "
+        title_end = len(body)
         if bk:
             body += f"{lab['in']} "
             if raw_ed and raw_ed != raw_author:
@@ -1148,6 +1167,7 @@ def generate_apa(entry, key=None):
             body += f" {pub}."
     elif et == "article":
         body += f"{title}{tr}{addon}. "
+        title_end = len(body)
         j = safe_latex_to_text(entry.get("journaltitle", entry.get("journal", ""))).strip()
         vol = entry.get("volume", "").strip()
         num = entry.get("number", "").strip() or entry.get("issue", "").strip()
@@ -1169,6 +1189,7 @@ def generate_apa(entry, key=None):
         if edition:
             body += f" ({edition})"
         body += f"{addon}."
+        title_end = len(body)
         if pub:
             body += f" {pub}."
     elif et in REPORT_TYPES:
@@ -1180,6 +1201,7 @@ def generate_apa(entry, key=None):
         if desc:
             body += f" [{desc}]"
         body += "."
+        title_end = len(body)
         inst = _unless_author(
             safe_latex_to_text(entry.get("institution", "")).strip(), raw_author)
         # Utgivaren: institution (biblatex fält för rapporter) och/eller
@@ -1197,6 +1219,7 @@ def generate_apa(entry, key=None):
         bk = _join_title(entry.get("booktitle", ""), entry.get("booksubtitle", ""))
         howp = safe_latex_to_text(entry.get("howpublished", "")).strip()
         body += f"{title}{tr}{addon}."
+        title_end = len(body)
         if bk:
             body += f" {lab['in']} *{bk}*"
             if pp:
@@ -1208,6 +1231,7 @@ def generate_apa(entry, key=None):
             body += f" {pub}."
     elif et in ("misc", "online", "electronic", "www"):
         body += f"*{title}*{tr}{addon}."
+        title_end = len(body)
         inst = _unless_author(
             safe_latex_to_text(entry.get("institution", entry.get("organization", ""))).strip(),
             raw_author)
@@ -1222,11 +1246,13 @@ def generate_apa(entry, key=None):
             body += f" {_page_label(pp)} {pp}."
     else:
         body += f"{title}{tr}{addon}."
+        title_end = len(body)
         if pub:
             body += f" {pub}."
         if pp:
             body += f" {_page_label(pp)} {pp}."
 
+    body = _place_author(body, title_end, authors_str, yr, anonymous)
     # Anmärkning före länken: länken står alltid sist
     body = _tidy(body + note_str)
     if link:
@@ -1234,6 +1260,27 @@ def generate_apa(entry, key=None):
     if urldate and url:
         return _tidy_space(f"{body} " + lab["retrieved"].format(date=urldate, url=url))
     return _tidy_space(body)
+
+
+def _place_author(body, title_end, authors_str, yr, anonymous):
+    """Sätter ihop författarled, år och resten av referensen.
+
+    Med författare: 'Författare. (År). Titel. Resten.' Utan (anonymous): titelledet
+    body[:title_end] tar författarens plats och följs av året, 'Titel. (År). Resten.'
+    Titelledet behåller sin form, så en boktitel förblir kursiv och en
+    artikel- eller kapiteltitel rak, och upplagan står kvar efter titeln före
+    året (PurdueOWLndapa7authors s. 4: *Merriam-Webster's collegiate
+    dictionary* (11th ed.). (2003).; LUB2026apa7nolistedauthor s. 1:
+    Karyotype. (2015). In M. Allaby (Ed.), ...). En översatt titel ingår i
+    titelledet och skrivs därför bara en gång.
+    """
+    if not anonymous:
+        return f"{authors_str} ({yr}). {body}"
+    head = body[:title_end].rstrip()
+    tail = body[title_end:].lstrip()
+    if not head.endswith("."):
+        head += "."
+    return f"{head} ({yr}). {tail}"
 
 
 def _tidy_space(text):

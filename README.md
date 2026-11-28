@@ -80,6 +80,11 @@ A few rules that go beyond the obvious:
 - **Titles.** `title` and `subtitle` are joined with a colon, and the first
   letter after the colon is capitalised. `titleaddon` follows the title as a
   bracketed description.
+- **No author.** Without an author or editor, the title moves into the author
+  position and the date follows it: `*Bibel 2000*. (2000). Verbum.` The title
+  keeps its own style, italic for a book or web page and plain for an article or
+  chapter. A chapter's `editor` edits the book, so a chapter without an author
+  is rendered the same way, with the editor in the "In" part.
 - **Reports.** The `type` or `series` and the `number` go in parentheses, as in
   `(Rapport 5786)`, or `(Report No. 5786)` in English. The publisher is left
   out when it is the same as the author.
