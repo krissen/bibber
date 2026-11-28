@@ -962,6 +962,11 @@ cat > "$TMP/anon.bib" <<'EOF'
 @book{AnonTr, title = {Bibel 2000}, title_translation_en = {Bible 2000}, publisher = {Verbum}, year = {2000}}
 @book{AnonFraga, title = {Vad är religion?}, publisher = {Förlag}, year = {2001}}
 @misc{AnonInget, year = {2000}}
+@report{AnonRap, title = {Tillsyn med framsyn}, type = {Rapport}, number = {5675}, publisher = {Naturvårdsverket}, year = {2007}, url = {https://example.org/rapport}}
+@report{AnonRapAddon, title = {Tillsyn}, titleaddon = {Sammanfattning}, number = {12}, publisher = {Verket}, year = {2007}}
+@phdthesis{AnonAvh, title = {En avhandling}, school = {Karlstads universitet}, year = {2010}}
+@inproceedings{AnonKonf, title = {A paper}, booktitle = {Proc of X}, pages = {1--5}, publisher = {ACM}, year = {2019}}
+@unpublished{AnonManus, title = {Manus}, publisher = {Förlag}, year = {2019}}
 EOF
 arun() { "$PY" "$BIBBER" -b "$TMP/anon.bib" "$@" 2>/dev/null; }
 check "utan författare: bok, kursiv titel och upplaga före året" \
@@ -979,6 +984,19 @@ check "utan författare: titel som slutar på ? får ingen punkt" \
 check "utan författare och titel: Unknown står kvar" \
     "Unknown. (2000). *Untitled*." "$(arun --lang en -k AnonInget)"
 lacks "utan författare: inget Unknown" "Unknown" "$(arun --lang en -k AnonBok)"
+# Varje gren sätter sitt eget title_end; matrisen låser var titelledet slutar.
+# Rapportnumret och avhandlingens hakparentes hör till titelledet och flyttar med.
+check "utan författare: rapport, numret följer titeln före året" \
+    "*Tillsyn med framsyn* (Rapport No. 5675). (2007). Naturvårdsverket. https://example.org/rapport" "$(arun --lang en -k AnonRap)"
+check "utan författare: rapport, nummer och beskrivning före året" \
+    "*Tillsyn* (12) [Sammanfattning]. (2007). Verket." "$(arun --lang sv -k AnonRapAddon)"
+check "utan författare: avhandling, hakparentesen följer titeln" \
+    "*En avhandling* [Doctoral dissertation, Karlstads universitet]. (2010)." "$(arun --lang en -k AnonAvh)"
+check "utan författare: konferensbidrag, rak titel och I-ledet efter året" \
+    "A paper. (2019). In *Proc of X* (pp. 1–5). ACM." "$(arun --lang en -k AnonKonf)"
+# Övriga typer (else-grenen): bara gränsen låses här; titelns kursiv är #22.
+contains "utan författare: övrig typ, året efter titeln och före utgivaren" \
+    "Manus. (2019). Förlag." "$(arun --lang en -k AnonManus | tr -d '*')"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
