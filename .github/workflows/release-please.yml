@@ -1,12 +1,22 @@
 name: release-please
 
-# Weekly and on demand, not on every push to main: the first run must come
-# after v0.1.0 is tagged, or release-please drafts a release PR from the whole
-# history.
+# On every push to main, so the release PR picks up each merged change and the
+# tag follows as soon as the release PR is merged. (The flow ran only weekly
+# until v0.1.0 was tagged, since an earlier run would have drafted a release PR
+# from the whole history.) The weekly run and the manual trigger stay as a
+# fallback. The release PR is written with GITHUB_TOKEN, which starts no other
+# workflows, so its CI is started by hand: gh workflow run ci.yml --ref <branch>.
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '17 4 * * 1'
   workflow_dispatch:
+
+# Two quick merges must not update the release PR at the same time.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 permissions:
   contents: write
