@@ -952,5 +952,51 @@ check "version: GIT_DIR till ett annat repo påverkar inte" "bibber 9.8.7+$sha2"
 printf '[project]\nname = "bibber"\n' > "$V/pyproject.toml"; g commit -qam utanversion
 check "version: pyproject utan version tar inte miljöns" "bibber unknown+$(git -C "$V" rev-parse --short=7 HEAD)" "$(vrun --version)"
 
+# --- Utan författare: titeln på författarplatsen (#5; PurdueOWLndapa7authors s. 4,
+# LUB2026apa7nolistedauthor s. 1). Titelledet behåller sin kursiv/raka form.
+cat > "$TMP/anon.bib" <<'EOF'
+@book{AnonBok, title = {Merriam-Webster's collegiate dictionary}, edition = {11}, publisher = {Merriam-Webster}, year = {2003}}
+@incollection{AnonKap, title = {Karyotype}, booktitle = {A dictionary of ecology}, editor = {Allaby, Michael}, edition = {5}, publisher = {Oxford University Press}, year = {2015}}
+@article{AnonArt, title = {Rajkumari Amrit Kaur, 75, dies}, journaltitle = {The New York Times}, year = {1964}, url = {https://example.org/kaur}}
+@online{AnonWeb, title = {Webbsidan}, url = {https://example.org/sida}, year = {2020}}
+@book{AnonTr, title = {Bibel 2000}, title_translation_en = {Bible 2000}, publisher = {Verbum}, year = {2000}}
+@book{AnonFraga, title = {Vad är religion?}, publisher = {Förlag}, year = {2001}}
+@misc{AnonInget, year = {2000}}
+@report{AnonRap, title = {Tillsyn med framsyn}, type = {Rapport}, number = {5675}, publisher = {Naturvårdsverket}, year = {2007}, url = {https://example.org/rapport}}
+@report{AnonRapAddon, title = {Tillsyn}, titleaddon = {Sammanfattning}, number = {12}, publisher = {Verket}, year = {2007}}
+@phdthesis{AnonAvh, title = {En avhandling}, school = {Karlstads universitet}, year = {2010}}
+@inproceedings{AnonKonf, title = {A paper}, booktitle = {Proc of X}, pages = {1--5}, publisher = {ACM}, year = {2019}}
+@unpublished{AnonManus, title = {Manus}, publisher = {Förlag}, year = {2019}}
+EOF
+arun() { "$PY" "$BIBBER" -b "$TMP/anon.bib" "$@" 2>/dev/null; }
+check "utan författare: bok, kursiv titel och upplaga före året" \
+    "*Merriam-Webster's collegiate dictionary* (11th ed.). (2003). Merriam-Webster." "$(arun --lang en -k AnonBok)"
+check "utan författare: kapitel, rak titel, redaktören står kvar i I-ledet" \
+    "Karyotype. (2015). In M. Allaby (Ed.), *A dictionary of ecology* (5th ed.). Oxford University Press." "$(arun --lang en -k AnonKap)"
+check "utan författare: artikel, rak titel" \
+    "Rajkumari Amrit Kaur, 75, dies. (1964). *The New York Times*. https://example.org/kaur" "$(arun --lang en -k AnonArt)"
+check "utan författare: webbsida, kursiv titel" \
+    "*Webbsidan*. (2020). https://example.org/sida" "$(arun --lang sv -k AnonWeb)"
+check "utan författare: översättningen följer titeln en gång" \
+    "*Bibel 2000* [Bible 2000]. (2000). Verbum." "$(arun --lang en -k AnonTr)"
+check "utan författare: titel som slutar på ? får ingen punkt" \
+    "*Vad är religion?* (2001). Förlag." "$(arun --lang sv -k AnonFraga)"
+check "utan författare och titel: Unknown står kvar" \
+    "Unknown. (2000). *Untitled*." "$(arun --lang en -k AnonInget)"
+lacks "utan författare: inget Unknown" "Unknown" "$(arun --lang en -k AnonBok)"
+# Varje gren sätter sitt eget title_end; matrisen låser var titelledet slutar.
+# Rapportnumret och avhandlingens hakparentes hör till titelledet och flyttar med.
+check "utan författare: rapport, numret följer titeln före året" \
+    "*Tillsyn med framsyn* (Rapport No. 5675). (2007). Naturvårdsverket. https://example.org/rapport" "$(arun --lang en -k AnonRap)"
+check "utan författare: rapport, nummer och beskrivning före året" \
+    "*Tillsyn* (12) [Sammanfattning]. (2007). Verket." "$(arun --lang sv -k AnonRapAddon)"
+check "utan författare: avhandling, hakparentesen följer titeln" \
+    "*En avhandling* [Doctoral dissertation, Karlstads universitet]. (2010)." "$(arun --lang en -k AnonAvh)"
+check "utan författare: konferensbidrag, rak titel och I-ledet efter året" \
+    "A paper. (2019). In *Proc of X* (pp. 1–5). ACM." "$(arun --lang en -k AnonKonf)"
+# Övriga typer (else-grenen): bara gränsen låses här; titelns kursiv är #22.
+contains "utan författare: övrig typ, året efter titeln och före utgivaren" \
+    "Manus. (2019). Förlag." "$(arun --lang en -k AnonManus | tr -d '*')"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
