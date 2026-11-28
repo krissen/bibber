@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3](https://github.com/krissen/bibber/compare/v0.1.2...v0.1.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* **apa:** move the title into the author position when there is no author ([#18](https://github.com/krissen/bibber/issues/18)) ([2a3a462](https://github.com/krissen/bibber/commit/2a3a4623931d884b355459d9d3a4bfed2c90c810))
+* **parse:** read field names case-insensitively ([#25](https://github.com/krissen/bibber/issues/25)) ([39f5435](https://github.com/krissen/bibber/commit/39f54351384681d2827777f4e76bd3c87ac013d5))
+
 ## [0.1.2](https://github.com/krissen/bibber/compare/v0.1.1...v0.1.2) (2026-11-28)
 
 
