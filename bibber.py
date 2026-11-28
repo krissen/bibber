@@ -175,7 +175,14 @@ def library_to_dict(library):
     for entry in library.entries:
         entry_dict = {"entrytype": entry.entry_type}
         for field_key, field in entry.fields_dict.items():
-            entry_dict[field_key] = field.value
+            # Fältnamn i BibTeX är skiftlägesokänsliga (biber och bibtex läser
+            # AUTHOR som author), men resten av bibber slår upp dem med små
+            # bokstäver; utan detta blev en post med AUTHOR = och TITLE =
+            # "Unknown. (u.å.). Untitled." (#19). Skulle samma fält stå två
+            # gånger med olika skiftläge vinner det första, som för nycklar.
+            name = field_key.lower()
+            if name not in entry_dict:
+                entry_dict[name] = field.value
         result[entry.key] = entry_dict  # Original case!
     return result
 
@@ -209,7 +216,7 @@ NO_TRANSLATION_KEYS = set()
 COMPACT_MAX_CHARS = 95  # hård max-längd i kompakt vy
 CACHE_KEEP = 5  # antal cachefiler (bib-kombinationer/versioner) som sparas
 CACHE_TMP_MAX_AGE = 600  # sekunder; json.dump av 2,7 MB tog 0,02 s (mätt 2026-11-28), så marginalen är stor
-CACHE_VERSION = "4"  # Bump vid ändringar i cache-format (3: sökindex, 4: crossref-arv)
+CACHE_VERSION = "5"  # Bump vid ändringar i cache-format (3: sökindex, 4: crossref-arv, 5: fältnamn med små bokstäver)
 
 # -------------------------------------------------
 # Argument-parsning
