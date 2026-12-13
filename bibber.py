@@ -360,8 +360,8 @@ Interaktiva kommandon:
                              "nyckel vinner den fil som anges först")
     parser.add_argument("--lint", action="store_true",
                         help="Varna för misstänkta namn i de laddade .bib-filerna "
-                             "i stället för att skriva referenser; exitkod 1 vid "
-                             "fynd (R3 är en informationsrad)")
+                             "i stället för att skriva referenser; exitkod 0 utan "
+                             "fynd, 1 vid fynd (R3 är en informationsrad), 2 utan data")
     # parse_intermixed_args: positionals split by an option (`fil.bib -n1 term`)
     # are collected into one list; parse_args() rejected the second run.
     return parser.parse_intermixed_args()
@@ -3112,7 +3112,7 @@ def main():
                 print("Ingen data laddad.", file=sys.stderr)
             else:
                 print("No data loaded.", file=sys.stderr)
-            sys.exit(1)
+            sys.exit(2)
         lines, errors = lint_entries()
         for line in lines:
             print(line)

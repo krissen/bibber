@@ -66,9 +66,9 @@ it for one run and saves nothing.
 `--lint` reads the same `.bib` sources as a normal run but prints warnings about
 names that are probably wrong instead of references. One line per finding:
 citation key, field, the name as written, a rule id, a short explanation and a
-suggested form when it is unambiguous. The exit code is 1 when there are
-findings and 0 otherwise; `R3` is informational and does not affect the exit
-code.
+suggested form when it is unambiguous. The exit code is 0 when the library is
+clean, 1 when there are findings, and 2 when no data could be loaded; `R3` is
+informational and does not affect the exit code.
 
 - `R1` a possible organization name written as a person (`Advance HE`); brace
   it (`{{Advance HE}}`). The word list is bibber's own heuristic, not a standard.

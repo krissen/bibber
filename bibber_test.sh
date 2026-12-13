@@ -1570,6 +1570,11 @@ cat > "$TMP/lint_info.bib" <<'EOF'
 EOF
 "$PY" "$BIBBER" -b "$TMP/lint_info.bib" --lint >/dev/null 2>&1
 check "lint: R3 räknas inte i exitkoden" "0" "$?"
+"$PY" "$BIBBER" -b "$TMP/saknas.bib" --lint >/dev/null 2>&1
+check "lint: exitkod 2 när filen saknas" "2" "$?"
+: > "$TMP/tom.bib"
+"$PY" "$BIBBER" -b "$TMP/tom.bib" --lint >/dev/null 2>&1
+check "lint: exitkod 2 för tom fil" "2" "$?"
 cat > "$TMP/lint_one.bib" <<'EOF'
 @book{L1, author = {Advance HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 EOF
