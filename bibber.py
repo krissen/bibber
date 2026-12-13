@@ -1420,6 +1420,39 @@ def _suffix_group_key(entry):
     return (_author_lead(raw_author), is_editor, yr.strip())
 
 
+# BibTeX-månader: siffra, tremånadersmakro (jan, feb, mar, …) eller fullt
+# engelskt namn. Nyckeln är skiftlägesokänslig genom _month_number.
+_MONTH_NUMBERS = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+
+def _month_number(raw):
+    """Månadsnummer 1–12 för ett BibTeX-fält `month`, eller None.
+
+    Accepterar siffra (1–12, även 03), BibTeX-makro och fullt engelskt
+    namn, skiftlägesokänsligt. Annat (tomt, 0, 13, okänt ord) ger None:
+    posten behandlas då som "bara år", som för ett datum utan månad.
+    """
+    text = str(raw or "").strip().strip("{}").strip().strip('"').strip()
+    text = text.casefold().rstrip(".")
+    if text.isdigit():
+        number = int(text)
+        return number if 1 <= number <= 12 else None
+    return _MONTH_NUMBERS.get(text)
+
+
 def _suffix_sort_key(entry):
     """Ordning inom en grupp: mer specifikt datum, sedan titel.
 
@@ -1427,9 +1460,22 @@ def _suffix_sort_key(entry):
     alfabetiskt efter titel (PurdueOWLndapa7authors s. 5). Verk i en serie
     ska ordnas efter platsen i serien; det fältet finns inte i biblatex-
     posterna här, så titeln avgör (delnumret står i titeln).
+
+    En BibTeX-post utan biblatex-`date` kan ändå ha ett datum: `year` och
+    `month` för sig. Månaden normaliseras in i datumnyckeln (2020 + 3 blir
+    2020-03), så `month = {3}`, `month = mar` och `date = {2020-03}` ger
+    samma nyckel och ordnas kronologiskt, inte alfabetiskt efter titel.
+    Står det ett mer specifikt `date` vinner det; `month` läses bara när
+    `date` saknas eller bara anger året.
     """
-    date = entry.get("date", "").strip()
+    date = (entry.get("date", "") or "").strip()
     specific = date if len(date) > 4 else ""
+    if not specific:
+        month = _month_number(entry.get("month", ""))
+        if month is not None:
+            year = (entry.get("year", "") or date[:4]).strip()
+            if year:
+                specific = f"{year}-{month:02d}"
     title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
     title = safe_latex_to_text(title).replace("{", "").replace("}", "")
     return (bool(specific), specific, title.casefold())

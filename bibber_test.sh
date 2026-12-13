@@ -1128,5 +1128,42 @@ check "årssuffix, renderad grupp: Jane mot Janet har samma initial och gruppera
 check "årssuffix, renderad grupp: 'Förnamn Efternamn' skrivs ut annorlunda och grupperas inte" "(2020) (2020) " "$(rgrp RjA RjB)"
 check "årssuffix, renderad grupp: gruppförfattare i klammer" "(2020a) (2020b) " "$(rgrp RiA RiB)"
 
+# --- Årssuffix: `month` i BibTeX ger samma datumnyckel som biblatex-`date`
+# (Codex-fynd på PR #28): mars "Zeta" före maj "Alpha", och {3}, mar och
+# 2020-03 är samma datum. Bara år räknas som mindre specifikt än år + månad.
+cat > "$TMP/suffixmonth.bib" <<'EOF'
+@article{CodMay, author = {Codex, Carl}, title = {Alpha}, journal = {J}, year = {2020}, month = {May}}
+@article{CodMar, author = {Codex, Carl}, title = {Zeta}, journal = {J}, year = {2020}, month = mar}
+@article{EqDate, author = {Eq, Eva}, title = {Alpha}, journal = {J}, year = {2020}, date = {2020-03}}
+@article{EqNum, author = {Eq, Eva}, title = {Bravo}, journal = {J}, year = {2020}, month = {3}}
+@article{EqMar, author = {Eq, Eva}, title = {Charlie}, journal = {J}, year = {2020}, month = mar}
+@article{YfMar, author = {Yonly, Sara}, title = {Alpha}, journal = {J}, year = {2020}, month = {3}}
+@article{YfYear, author = {Yonly, Sara}, title = {Zulu}, journal = {J}, year = {2020}}
+@article{CaseDate, author = {Case, Clara}, title = {Alpha}, journal = {J}, year = {2020}, date = {2020-03}}
+@article{CasePad, author = {Case, Clara}, title = {Bravo}, journal = {J}, year = {2020}, month = {03}}
+@article{CaseFull, author = {Case, Clara}, title = {Charlie}, journal = {J}, year = {2020}, month = {MARCH}}
+EOF
+mrun() { "$PY" "$BIBBER" -b "$TMP/suffixmonth.bib" --lang en "$@" 2>/dev/null; }
+check "årssuffix, month: Codex-exemplet maj Alpha och mars Zeta kronologiskt" \
+"Codex, C. (2020b). Alpha. *J*.
+
+Codex, C. (2020a). Zeta. *J*." "$(mrun -k CodMay CodMar)"
+check "årssuffix, month: {3} och mar ger samma ordning som date 2020-03" \
+"Eq, E. (2020c). Charlie. *J*.
+
+Eq, E. (2020b). Bravo. *J*.
+
+Eq, E. (2020a). Alpha. *J*." "$(mrun -k EqMar EqNum EqDate)"
+check "årssuffix, month: bara år före år + månad" \
+"Yonly, S. (2020b). Alpha. *J*.
+
+Yonly, S. (2020a). Zulu. *J*." "$(mrun -k YfMar YfYear)"
+check "årssuffix, month: {03} och MARCH ger samma ordning som date 2020-03" \
+"Case, C. (2020c). Charlie. *J*.
+
+Case, C. (2020b). Bravo. *J*.
+
+Case, C. (2020a). Alpha. *J*." "$(mrun -k CaseFull CasePad CaseDate)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
