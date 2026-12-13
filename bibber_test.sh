@@ -1091,5 +1091,42 @@ check "årssuffix: redaktör och författare är olika grupper" \
 Ed, E. (2001). Skriven. *J*." "$(srun --lang en -k EdA EdB)"
 check "årssuffix: bib-utdata oförändrat" "0" "$(srun -f bib -k TeiA TeiB | grep -c '2026[ab]')"
 
+# --- Årssuffix grupperas på författarledet som skrivs ut, inte på BibTeX-strängen
+# (#27): allt i rå BibTeX som inte syns i utskriften ska ge samma grupp.
+cat > "$TMP/suffixrend.bib" <<'EOF'
+@article{RaA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RaB, author = {Doe, {Jane}}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RbA, author = {Hedlund, Åsa}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RbB, author = {Hedlund, {\AA}sa}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RcA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RcB, author = {Doe, J.}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RdA, author = {Doe,   Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RdB, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
+@article{ReA, author = {Doe, Jane and Roe, Rick}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{ReB, author = {Doe, Jane  and  Roe, Rick}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RfA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RfB, author = {Doe, Rick}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RgA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RgB, author = {Doe, Jane and Roe, Rick}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RhA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RhB, author = {Doe, Janet}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RjA, author = {Jane Doe}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RjB, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
+@misc{RiA, author = {{Doe, Jane}}, title = {Alfa}, year = {2020}}
+@misc{RiB, author = {{Doe, Jane}}, title = {Beta}, year = {2020}}
+EOF
+rrun() { "$PY" "$BIBBER" -b "$TMP/suffixrend.bib" --lang en "$@" 2>/dev/null; }
+rgrp() { rrun -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
+check "årssuffix, renderad grupp: klammer runt förnamn" "(2020a) (2020b) " "$(rgrp RaA RaB)"
+check "årssuffix, renderad grupp: LaTeX-escape mot unicode" "(2020a) (2020b) " "$(rgrp RbA RbB)"
+check "årssuffix, renderad grupp: fullt förnamn mot initial" "(2020a) (2020b) " "$(rgrp RcA RcB)"
+check "årssuffix, renderad grupp: extra blanksteg" "(2020a) (2020b) " "$(rgrp RdA RdB)"
+check "årssuffix, renderad grupp: and-separator med blanksteg" "(2020a) (2020b) " "$(rgrp ReA ReB)"
+check "årssuffix, renderad grupp: olika initial ger inget suffix" "(2020) (2020) " "$(rgrp RfA RfB)"
+check "årssuffix, renderad grupp: en författare mot två ger inget suffix" "(2020) (2020) " "$(rgrp RgA RgB)"
+check "årssuffix, renderad grupp: Jane mot Janet har samma initial och grupperas" "(2020a) (2020b) " "$(rgrp RhA RhB)"
+check "årssuffix, renderad grupp: 'Förnamn Efternamn' skrivs ut annorlunda och grupperas inte" "(2020) (2020) " "$(rgrp RjA RjB)"
+check "årssuffix, renderad grupp: gruppförfattare i klammer" "(2020a) (2020b) " "$(rgrp RiA RiB)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

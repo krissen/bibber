@@ -1044,6 +1044,14 @@ def _legislation_parts(entry):
     return designation, title, version
 
 
+def _author_lead(raw):
+    """Författarledet som det skrivs ut, utan redaktörsmarkering och punkt.
+
+    Delas av generate_apa och årssuffixets gruppnyckel, så att två poster
+    grupperas exakt när deras författarled blir identiska i utskriften."""
+    return _join_names(_person_list(raw))
+
+
 def generate_apa(entry, key=None, year_suffix=""):
     """
     APA 7-formatering (svenska eller engelska efter LANGUAGE).
@@ -1082,8 +1090,7 @@ def generate_apa(entry, key=None, year_suffix=""):
     # LUB2026apa7nolistedauthor s. 1; biblatex-apa:s author/editor-makro gör
     # detsamma). Utan titel finns inget att flytta, och "Unknown" står kvar.
     anonymous = not raw_author and bool(entry.get("title", "").strip())
-    names = _person_list(raw_author) if raw_author else ["Unknown"]
-    authors_str = _join_names(names)
+    authors_str = _author_lead(raw_author) if raw_author else _join_names([])
     if is_editor:
         n_ed = len(_split_names(raw_author))
         authors_str += f" ({lab['ed1'] if n_ed == 1 else lab['edn']})"
@@ -1389,6 +1396,9 @@ def _suffix_letters(n):
 def _suffix_group_key(entry):
     """Grupp för årssuffix: (författarlista, redaktörsflagga, år), eller None.
 
+    Gruppnyckeln är författarledet som det skrivs ut (_author_lead), inte
+    BibTeX-strängen: klammer, LaTeX-escapes och blanksteg som inte syns i
+    utskriften ska inte skilja två verk åt.
     Verk av samma författare, eller samma grupp av författare i samma
     ordning, med samma år får suffix (PurdueOWLndapa7authors s. 5, "Two or
     more works by the same author in the same year"; LUB2026apa7anotherlanguage
@@ -1407,7 +1417,7 @@ def _suffix_group_key(entry):
     yr = entry.get("year", "") or entry.get("date", "")[:4]
     if not raw_author.strip() or not yr.strip():
         return None
-    return (" ".join(raw_author.split()).casefold(), is_editor, yr.strip())
+    return (_author_lead(raw_author), is_editor, yr.strip())
 
 
 def _suffix_sort_key(entry):
