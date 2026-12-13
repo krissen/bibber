@@ -1464,7 +1464,7 @@ def year_suffixes(found):
     return result
 
 
-def get_reference_by_key(citation_key, output_format="apa", year_suffix=""):
+def get_reference_by_key(citation_key, output_format="apa"):
     """
     Hämtar referens baserat på citation key.
 
@@ -1479,7 +1479,7 @@ def get_reference_by_key(citation_key, output_format="apa", year_suffix=""):
     if not hit:
         return None
     key, entry = hit
-    return get_output(key, entry, output_format, year_suffix)
+    return get_output(key, entry, output_format)
 
 
 def get_first_search_result(query_terms, output_format="apa"):
