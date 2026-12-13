@@ -358,6 +358,10 @@ Interaktiva kommandon:
     parser.add_argument("-b", "--bibfile", action="append", metavar="FIL",
                         help=".bib-fil att ladda; upprepa för flera. Vid samma "
                              "nyckel vinner den fil som anges först")
+    parser.add_argument("--lint", action="store_true",
+                        help="Varna för misstänkta namn i de laddade .bib-filerna "
+                             "i stället för att skriva referenser; exitkod 0 utan "
+                             "fynd, 1 vid fynd (R3 är en informationsrad), 2 utan data")
     # parse_intermixed_args: positionals split by an option (`fil.bib -n1 term`)
     # are collected into one list; parse_args() rejected the second run.
     return parser.parse_intermixed_args()
@@ -667,6 +671,15 @@ APA_LABELS = {
         # 'et al.' även i svensk text (texthänvisningen "Lundqvist et al.,
         # 2008"), inte 'm. fl.'.
         "etal": "et al.",
+        # Lint (#33): varningar, aldrig rättningar
+        "lint_r1": "möjligt organisationsnamn; klamra namnet",
+        "lint_r2": "efternamnet är en ensam initial och namnet saknar komma",
+        "lint_r3": "suffix räddat från fel position (informationsrad)",
+        "lint_r5": "partikel sist i förnamnsdelen",
+        "lint_r6": "fler komman än ett namn har; saknas 'and'?",
+        "lint_r7": "förnamnet slutar med bindestreck",
+        "lint_r8": "hopskriven partikel eller felversaliserat efternamn",
+        "lint_suggestion": "förslag: {form}",
     },
     "en": {
         "no_date": "n.d.", "ed1": "Ed.", "edn": "Eds.", "in": "In",
@@ -678,6 +691,14 @@ APA_LABELS = {
         "resreport": "Research report", "techreport": "Technical report",
         "amended": "amended up to and including {version}",
         "etal": "et al.",
+        "lint_r1": "possible organization name; brace the name",
+        "lint_r2": "the surname is a lone initial and the name has no comma",
+        "lint_r3": "suffix rescued from the wrong position (informational)",
+        "lint_r5": "particle at the end of the given name",
+        "lint_r6": "more commas than a name has; missing 'and'?",
+        "lint_r7": "the given name ends with a hyphen",
+        "lint_r8": "glued particle or mis-capitalized surname",
+        "lint_suggestion": "suggestion: {form}",
     },
 }
 
@@ -2815,6 +2836,211 @@ def show_popup(title_text, body_text):
     Men du kan ta bort helt om du vill.
     """
 
+
+# -------------------------------------------------
+# Lint (#33): varningar för misstänkta namn
+# -------------------------------------------------
+# Reglerna nedan pekar ut namn som sannolikt är fel skrivna; de ändrar inget.
+# Källor: BibTeX:s namnregler och klamrade gruppnamn (Kime2024biblatex320,
+# avsnitt 2.3.3), gruppförfattare (APA2025elementslist) och suffix
+# (Alexander2026apasuffix). Organisationslistan är bibbers egen heuristik, inte
+# en del av någon standard: den är en sluten lista och matchas
+# skiftlägeskänsligt, så att 'HE' träffas men inte personnamnet 'He'.
+# Den är delad i starka ord, som inte är vanliga efternamn och räcker
+# ensamma, och svaga ord, som också är efternamn (Press, Service, Board …)
+# och bara flaggar med en andra signal.
+
+_ORG_STRONG = {
+    "University", "Institute", "Association", "Council", "Committee",
+    "Foundation", "Ministry", "Department", "Agency", "Authority",
+    "Corporation", "Division", "Organization", "Organisation",
+    "Commission",
+    "universitet", "Universitet", "universität", "Universität",
+    "universiteit", "Universiteit", "högskola", "Högskola", "högskolan",
+    "Högskolan", "verket", "Verket", "myndigheten", "Myndigheten",
+    "styrelsen", "Styrelsen", "nämnden", "Nämnden", "rådet", "Rådet",
+    "akademien", "Akademien", "institutet", "Institutet",
+}
+
+_ORG_WEAK = {
+    "Press", "Service", "Services", "Board", "Center", "Centre", "College",
+    "Group", "Office", "School", "Network", "Society", "Academy", "HE",
+    "Publishing", "sällskapet", "Sällskapet",
+}
+
+# Gemena partiklar som hör till efternamnet men kan hamna sist i förnamnsdelen.
+_NAME_PARTICLES = {
+    "von", "van", "de", "der", "den", "du", "af", "di", "da", "la", "le",
+    "zu", "ten", "ter",
+}
+
+# Partiklar som kan ha skrivits ihop med efternamnet ('vanAntwrpen').
+_GLUED_PARTICLES = (
+    "van", "von", "de", "der", "den", "du", "da", "di", "la", "le", "af",
+    "zu", "ten", "ter",
+)
+_GLUED_RE = re.compile("^(" + "|".join(_GLUED_PARTICLES) + r")([A-ZÅÄÖ].*)$")
+
+
+def _lint_tokens(name):
+    """Namnets ord, LaTeX-avkodade (för jämförelse mot organisationslistan)."""
+    return re.findall(r"[\w'.\-]+", safe_latex_to_text(name).strip())
+
+
+def _name_segments(name):
+    """Namnet delat vid komman på toppnivå (utanför klamrar)."""
+    segs, depth, start = [], 0, 0
+    for i, ch in enumerate(name):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            segs.append(name[start:i])
+            start = i + 1
+    segs.append(name[start:])
+    return [s.strip() for s in segs]
+
+
+def _bib_name(parts, jr):
+    """BibTeX-formen av ett tolkat namn: 'Efternamn, Jr., Förnamn'.
+
+    Byggs av namnets råa delar – LaTeX-sekvenser och klamrar orörda – så att
+    förslaget kan sättas in i .bib-filen som det står: `Research \\& Development`
+    får aldrig bli `Research & Development`. En ny lintkörning på förslaget
+    ska vara tom."""
+    family = " ".join(p.strip() for p in parts.von + parts.last)
+    given = " ".join(p.strip() for p in parts.first)
+    suffix = ", ".join(t.strip() for t in jr)
+    out = family
+    if suffix:
+        out += f", {suffix}"
+    if given:
+        out += f", {given}"
+    return out
+
+
+def _particle_chunk(chunk):
+    """Sant om en rå namndel är ett ensamt partikelord utan LaTeX."""
+    text = chunk.strip()
+    if text.startswith("{") and text.endswith("}"):
+        text = text[1:-1].strip()
+    return "\\" not in text and text in _NAME_PARTICLES
+
+
+def _suffix_shaped(text):
+    """Sant om en kommadel ser ut som ett BibTeX-suffix: Jr, Sr, II, 3rd …"""
+    word = text.strip().rstrip(".").strip()
+    if word.casefold() in ("jr", "sr"):
+        return True
+    if re.fullmatch(r"[IVX]+", word):
+        return True
+    return bool(re.fullmatch(r"\d+(st|nd|rd|th)", word.casefold()))
+
+
+def _weak_org_signal(name, weak, given, segs):
+    """Andra signal för ett svagt organisationsord (som också är ett efternamn).
+
+    Egen heuristik: ett starkt ord till, ett bindeord (of/for/and/&), en versal
+    akronym på minst två bokstäver (utom HE), eller minst tre ord utan initial.
+    'HE' räknas bara i namn utan komma (Kime2024biblatex320, avsnitt 2.3.3:
+    kommaformen är 'Efternamn, Förnamn')."""
+    toks = _lint_tokens(name)
+    if any(t in _ORG_STRONG for t in toks):
+        return True
+    if any(t in ("of", "for", "and", "&", "\\&") for t in toks):
+        return True
+    if any(re.fullmatch(r"[A-ZÅÄÖ]{2,}", t) and t != "HE" for t in toks):
+        return True
+    if len(toks) >= 3 and not any(re.fullmatch(r"[A-ZÅÄÖ]\.?", w) for w in given):
+        return True
+    return "HE" in weak and not segs[1:]
+
+
+def _name_findings(name):
+    """(regel, förklaring, förslag) för ett namn; tom lista utan fynd."""
+    if _is_literal_name(name):
+        # Ett helt klamrat namn är ett gruppnamn och skrivs som det står.
+        return []
+    lab = _labels()
+    parts, jr = _parse_name(name)
+    findings = []
+    segs = _name_segments(name)
+    given = [w for p in parts.first for w in safe_latex_to_text(p).split()]
+    surname_words = [w for p in parts.von + parts.last
+                     for w in safe_latex_to_text(p).split()]
+    surname = " ".join(surname_words)
+
+    # R1: starka organisationsord räcker ensamma; svaga ord, som också är
+    # efternamn (Press, Service, Board …), kräver en andra signal.
+    listed = [t for t in _lint_tokens(name) if t in _ORG_STRONG or t in _ORG_WEAK]
+    if segs[1:]:
+        listed = [t for t in listed if t != "HE"]
+    if any(re.fullmatch(r"[A-ZÅÄÖ]\.?", w) for w in given):
+        listed = []  # en initial i förnamnsdelen betyder en person
+    if segs[1:] and given and surname_words == listed:
+        listed = []  # 'Press, William H.': hela efternamnet är ett personnamn
+    strong = [t for t in listed if t in _ORG_STRONG]
+    weak = [t for t in listed if t in _ORG_WEAK]
+    if strong or (weak and _weak_org_signal(name, weak, given, segs)):
+        findings.append(("R1", lab["lint_r1"], "{" + name.strip() + "}"))
+
+    if not segs[1:] and re.fullmatch(r"[A-ZÅÄÖ]\.?(-[A-Z]\.?)?", surname):
+        findings.append(("R2", lab["lint_r2"], ""))
+
+    raw = parse_single_name_into_parts(name, strict=False)
+    if (list(raw.jr), list(raw.first), list(raw.last)) != (
+            list(jr), list(parts.first), list(parts.last)):
+        findings.append(("R3", lab["lint_r3"], _bib_name(parts, jr)))
+
+    first_raw = list(parts.first)
+    cut = len(first_raw)
+    while cut > 0 and _particle_chunk(first_raw[cut - 1]):
+        cut -= 1
+    if cut < len(first_raw):
+        fixed_parts = dataclasses.replace(
+            parts, first=first_raw[:cut], von=first_raw[cut:] + list(parts.von))
+        findings.append(("R5", lab["lint_r5"], _bib_name(fixed_parts, jr)))
+
+    # Två komman är BibTeX:s jr-form när någon av de två delarna efter
+    # första kommat ser ut som ett suffix; tre komman eller fler är alltid fel.
+    if len(segs) >= 4 or (len(segs) == 3 and not any(_suffix_shaped(s) for s in segs[1:])):
+        findings.append(("R6", lab["lint_r6"], ""))
+
+    if any(w.endswith("-") for w in given):
+        findings.append(("R7", lab["lint_r7"], ""))
+
+    fixed = []
+    for word in surname_words:
+        glued = _GLUED_RE.match(word)
+        fixed.extend([glued.group(1), glued.group(2)] if glued else [word])
+    if fixed != surname_words:
+        findings.append(("R8", lab["lint_r8"], ""))
+    return findings
+
+
+def lint_entries():
+    """Fyndrader för alla laddade poster: (rader, antal fynd för exitkoden).
+
+    R3 är en informationsrad och räknas inte i antalet."""
+    lab = _labels()
+    lines, errors = [], 0
+    for key, entry in bib_data.items():
+        for field in ("author", "editor"):
+            raw = entry.get(field, "")
+            if not raw:
+                continue
+            for name in _split_names(raw):
+                for rule, message, suggestion in _name_findings(name):
+                    line = f'{key} [{field}] "{name}" {rule}: {message}'
+                    if suggestion:
+                        line += " (" + lab["lint_suggestion"].format(form=suggestion) + ")"
+                    lines.append(line)
+                    if rule != "R3":
+                        errors += 1
+    return lines, errors
+
+
 # -------------------------------------------------
 # 9) main
 # -------------------------------------------------
@@ -2904,6 +3130,19 @@ def main():
     # Ladda bib-fil
     if bib_file:
         load_bibtex(bib_file, verbose=VERBOSE_MODE)
+
+    # Lintläge: varna för misstänkta namn, skriv inga referenser.
+    if args.lint:
+        if not bib_data:
+            if LANGUAGE == "sv":
+                print("Ingen data laddad.", file=sys.stderr)
+            else:
+                print("No data loaded.", file=sys.stderr)
+            sys.exit(2)
+        lines, errors = lint_entries()
+        for line in lines:
+            print(line)
+        sys.exit(1 if errors else 0)
 
     # Auto-fallback: utan TTY skulle prompt_toolkit-TUI:n crasha i asyncio.run.
     if not sys.stdout.isatty() and not args.key and not args.one and args.num is None:
