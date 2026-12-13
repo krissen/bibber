@@ -11,6 +11,7 @@ import sys
 import time
 
 import bibtexparser
+from bibtexparser.middlewares.names import parse_single_name_into_parts
 from fuzzywuzzy import fuzz
 from pylatexenc.latex2text import LatexNodes2Text
 
@@ -661,6 +662,10 @@ APA_LABELS = {
         "report_no": "{label} {number}",
         "resreport": "Forskningsrapport", "techreport": "Teknisk rapport",
         "amended": "ändrad t.o.m. {version}",
+        # 'and others' i BibTeX blir 'et al.'; LUB2026apa7rapporter använder
+        # 'et al.' även i svensk text (texthänvisningen "Lundqvist et al.,
+        # 2008"), inte 'm. fl.'.
+        "etal": "et al.",
     },
     "en": {
         "no_date": "n.d.", "ed1": "Ed.", "edn": "Eds.", "in": "In",
@@ -671,6 +676,7 @@ APA_LABELS = {
         "report_no": "{label} No. {number}",
         "resreport": "Research report", "techreport": "Technical report",
         "amended": "amended up to and including {version}",
+        "etal": "et al.",
     },
 }
 
@@ -869,6 +875,17 @@ def _split_names(raw):
     return [p.strip() for p in parts if p.strip()]
 
 
+def _name_list(raw):
+    """BibTeX-namnlista → (namn, trunkerad).
+
+    Nyckelordet 'and others' sist i listan trunkerar den (biblatex-manualen,
+    Kime2024biblatex320, avsnitt 2.3.3); det är alltså ingen person."""
+    names = _split_names(raw)
+    if names and names[-1].strip().casefold() == "others":
+        return names[:-1], True
+    return names, False
+
+
 def _is_literal_name(name):
     """Sant om hela namnet är en enda klammergrupp: {Karlstads universitet, X}.
 
@@ -906,41 +923,75 @@ def _unless_author(value, raw_author):
     return value
 
 
+def _initials(given):
+    """Initialer för förnamnsorden: 'Jane Mary' → 'J. M.', 'Hans-Günter' → 'H.-G.'.
+
+    Ett klamrat förnamn är ett element men kan bära flera ord: 'Doe, {Jane
+    Mary}' ska ge 'J. M.', inte 'J.'."""
+    out = []
+    for word in given:
+        for token in safe_latex_to_text(word).split():
+            # Bindestreckat förnamn: Hans-Günter → H.-G.
+            sub = [g for g in token.split("-") if g]
+            out.append("-".join(f"{g[0].upper()}." for g in sub))
+    return " ".join(i for i in out if i)
+
+
 def _person_list(raw, given_first=False):
     """BibTeX-namnlista → APA-namn. Över 20 namn: 19, '...', sista.
-    Ett helt klamrat namn är kollektivt och skrivs ut oförändrat."""
+
+    Namnen delas enligt BibTeX:s namnregler (Kime2024biblatex320, avsnitt
+    2.3.3: given name, namnprefix/von, familjenamn och suffix): utan komma
+    är sista ordet efternamnet och ord med liten begynnelsebokstav före det
+    ('von', 'van der', 'de') hör till efternamnet; med komma är det
+    'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Ett helt klamrat
+    namn är kollektivt och skrivs ut oförändrat. Nyckelordet 'and others'
+    sist i listan trunkerar den (samma avsnitt) och skrivs som den
+    lokaliserade strängen för et al., inte som en person."""
+    raw_names, has_others = _name_list(raw)
     names = []
-    for name in _split_names(raw):
-        a = safe_latex_to_text(name).strip()
+    for name in raw_names:
         if _is_literal_name(name):
-            names.append(a)
+            names.append(safe_latex_to_text(name).strip())
             continue
-        parts = a.split(",")
-        if len(parts) == 2:
-            ln = parts[0].strip()
-            initials = []
-            for given in parts[1].split():
-                # Bindestreckat förnamn: Hans-Günter → H.-G.
-                sub = [g for g in given.split("-") if g]
-                initials.append("-".join(f"{g[0].upper()}." for g in sub))
-            init_str = " ".join(i for i in initials if i)
-            if init_str:
-                names.append(f"{init_str} {ln}" if given_first else f"{ln}, {init_str}")
-            else:
-                names.append(ln)
+        parts = parse_single_name_into_parts(name, strict=False)
+        if parts.jr:
+            # Ingen APA-guide i biblioteket visar hur ett suffix (Jr) skrivs
+            # ut; namnet lämnas som det skrevs tills en källa finns.
+            names.append(safe_latex_to_text(name).strip())
+            continue
+        last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+        initials = _initials(parts.first)
+        if not last:
+            names.append(safe_latex_to_text(name).strip())
+        elif given_first:
+            names.append(f"{initials} {last}".strip())
+        elif initials:
+            names.append(f"{last}, {initials}")
         else:
-            names.append(a)
+            names.append(last)
     if len(names) > 20:
         names = names[:19] + ["..."] + [names[-1]]
+    if has_others:
+        names.append(_labels()["etal"])
     return names
 
 
 def _join_names(names, given_first=False):
     """APA 7: 'A, B., & C, D.' (komma före & även vid två namn i
     efternamn-först-form); förnamn-först (kapitelredaktörer): 'A. B & C. D'
-    vid två, 'A, B, & C' vid fler. En ellips ersätter &."""
+    vid två, 'A, B, & C' vid fler. En ellips ersätter &.
+
+    et al. avslutar listan utan &: komma före et al. först när fler än två
+    namn står före (biblatex-apa, apa.cbx, andothersdelim: `listcount>2`;
+    Kime2023biblatexapa917)."""
     if not names:
         return "Unknown"
+    etal = _labels()["etal"]
+    if names[-1] == etal and len(names) > 1:
+        lead = names[:-1]
+        sep = " " if len(lead) <= 2 else ", "
+        return ", ".join(lead) + sep + etal
     if len(names) == 1:
         return names[0]
     if names[-2] == "...":
@@ -1675,24 +1726,32 @@ def search_entries(query):
 # 6) Kompakt vy
 # -------------------------------------------------
 def parse_authors_for_compact(entry,semicolon=True):
+    """Kortform för listvyn: 'Efternamn I', med samma BibTeX-namntolkning
+    som _person_list (Kime2024biblatex320, avsnitt 2.3.3); 'and others' blir et al."""
     raw= entry.get("author","") or entry.get("editor","")
+    raw_names, has_others= _name_list(raw)
     out=[]
-    for name in _split_names(raw):
-        a= safe_latex_to_text(name)
+    for name in raw_names:
         if _is_literal_name(name):
-            out.append(a.strip())
+            out.append(safe_latex_to_text(name).strip())
             continue
-        parts= a.split(",")
-        if len(parts)==2:
-            ln= parts[0].strip()
-            fn= parts[1].split()
-            if fn and fn[0]:
-                init= fn[0][0].upper()
-                out.append(f"{ln} {init}")
-            else:
-                out.append(ln)
+        parts= parse_single_name_into_parts(name, strict=False)
+        if parts.jr:
+            # Ingen APA-guide visar suffixets form; namnet lämnas som skrivet.
+            out.append(safe_latex_to_text(name).strip())
+            continue
+        last= " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+        given= safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
+        if last and given:
+            out.append(f"{last} {given[0].upper()}")
         else:
-            out.append(a.strip())
+            out.append(last or safe_latex_to_text(name).strip())
+    if has_others:
+        etal= _labels()["etal"]
+        if out:
+            out[-1]= f"{out[-1]} {etal}"
+        else:
+            out.append(etal)
 
     if semicolon:
         return "; ".join(out)
