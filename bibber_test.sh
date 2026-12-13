@@ -1165,5 +1165,45 @@ Case, C. (2020b). Bravo. *J*.
 
 Case, C. (2020a). Alpha. *J*." "$(mrun -k CaseFull CasePad CaseDate)"
 
+# --- Årssuffix: inledande "A"/"An"/"The" ignoreras i titelnyckeln
+# (McAdoo2022apaalphabetize); utskriften är oförändrad. Hela ordet krävs:
+# "Another" behålls, och en titel som bara är "The" kraschar inte.
+cat > "$TMP/suffixarticle.bib" <<'EOF'
+@article{TA1, author = {Art, Anna}, title = {The apple}, journal = {J}, year = {2020}}
+@article{TA2, author = {Art, Anna}, title = {Banana}, journal = {J}, year = {2020}}
+@article{TB1, author = {Piece, Pia}, title = {A mango}, journal = {J}, year = {2020}}
+@article{TB2, author = {Piece, Pia}, title = {an apple}, journal = {J}, year = {2020}}
+@article{TB3, author = {Piece, Pia}, title = {Banana}, journal = {J}, year = {2020}}
+@article{TC1, author = {Whole, Wendy}, title = {Another zebra}, journal = {J}, year = {2020}}
+@article{TC2, author = {Whole, Wendy}, title = {The avocado}, journal = {J}, year = {2020}}
+@article{TC3, author = {Whole, Wendy}, title = {Banana}, journal = {J}, year = {2020}}
+@article{TD1, author = {Only, Olga}, title = {The}, journal = {J}, year = {2020}}
+@article{TD2, author = {Only, Olga}, title = {the apple}, journal = {J}, year = {2020}}
+@article{TD3, author = {Only, Olga}, title = {Banana}, journal = {J}, year = {2020}}
+EOF
+arun() { "$PY" "$BIBBER" -b "$TMP/suffixarticle.bib" --lang en "$@" 2>/dev/null; }
+check "årssuffix, artikel: The apple före Banana (apple a, Banana b)" \
+"Art, A. (2020a). The apple. *J*.
+
+Art, A. (2020b). Banana. *J*." "$(arun -k TA1 TA2)"
+check "årssuffix, artikel: A och an ignoreras (an apple a, Banana b, A mango c)" \
+"Piece, P. (2020c). A mango. *J*.
+
+Piece, P. (2020a). An apple. *J*.
+
+Piece, P. (2020b). Banana. *J*." "$(arun -k TB1 TB2 TB3)"
+check "årssuffix, artikel: Another strippas inte (helt ord)" \
+"Whole, W. (2020a). Another zebra. *J*.
+
+Whole, W. (2020b). The avocado. *J*.
+
+Whole, W. (2020c). Banana. *J*." "$(arun -k TC1 TC2 TC3)"
+check "årssuffix, artikel: titel som bara är The kraschar inte och står kvar" \
+"Only, O. (2020c). The. *J*.
+
+Only, O. (2020a). The apple. *J*.
+
+Only, O. (2020b). Banana. *J*." "$(arun -k TD1 TD2 TD3)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1453,11 +1453,28 @@ def _month_number(raw):
     return _MONTH_NUMBERS.get(text)
 
 
+def _suffix_title_key(title):
+    """Titelns sorteringsidentitet inom en grupp, utan inledande artikel.
+
+    Vid samma författare och datum alfabetiseras verken efter titel, och
+    där ignoreras "a", "an" och "the" i början av titeln
+    (McAdoo2022apaalphabetize, APA Style-bloggen 2022-02-22: "ignore
+    "a," "an," or "the" at the start of either title"). Bara
+    sorteringsidentiteten ändras; utskriften är oförändrad. Artikeln ska
+    vara ett helt ord följt av blanksteg, skiftlägesokänsligt: "Another"
+    behålls, och en titel som bara är "The" står kvar ("the") i stället
+    för att bli tom.
+    """
+    key = title.casefold().lstrip()
+    return re.sub(r"^(?:an|a|the)\s+", "", key, count=1)
+
+
 def _suffix_sort_key(entry):
     """Ordning inom en grupp: mer specifikt datum, sedan titel.
 
     Verk med bara år först, sedan efter datum kronologiskt; vid samma datum
-    alfabetiskt efter titel (PurdueOWLndapa7authors s. 5). Verk i en serie
+    alfabetiskt efter titel (PurdueOWLndapa7authors s. 5), utan inledande
+    "a"/"an"/"the" i titeln (McAdoo2022apaalphabetize). Verk i en serie
     ska ordnas efter platsen i serien; det fältet finns inte i biblatex-
     posterna här, så titeln avgör (delnumret står i titeln).
 
@@ -1478,7 +1495,7 @@ def _suffix_sort_key(entry):
                 specific = f"{year}-{month:02d}"
     title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
     title = safe_latex_to_text(title).replace("{", "").replace("}", "")
-    return (bool(specific), specific, title.casefold())
+    return (bool(specific), specific, _suffix_title_key(title))
 
 
 def year_suffixes(found):
