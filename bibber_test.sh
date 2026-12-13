@@ -685,9 +685,10 @@ loader.exec_module(m)
 print(m.parse_authors_for_compact({"author": "{Karlstads universitet, rektorsbeslut} and Niemi, Kristian"}))
 print(m._split_names("Foo} and Bar, Baz"))
 print(m.parse_authors_for_compact({"author": "Jane Doe and van Beethoven, Ludwig"}))
+print(m.parse_authors_for_compact({"author": "Doe, Jane and others"}))
 PY
 )"
-check "kortform" "$(printf '%s\n%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']" "Doe J; van Beethoven L")" "$out"
+check "kortform" "$(printf '%s\n%s\n%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']" "Doe J; van Beethoven L" "Doe J et al.")" "$out"
 
 # --- @article med crossref till @periodical: tidskriftsnamn, bara vitlistade fält
 cat > "$TMP/period.bib" <<'EOF2'
@@ -1252,6 +1253,12 @@ cat > "$TMP/firstlast.bib" <<'EOF'
 @article{SD1, author = {Doe, {Jane Mary}}, title = {Alfa}, journal = {J}, year = {2020}}
 @article{SD2, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
 @article{SD3, author = {Doe, Jane Mary}, title = {Gamma}, journal = {J}, year = {2020}}
+@book{FO1, author = {Doe, Jane and others}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FO2, author = {Doe, Jane and Roe, Rick and others}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FEO1, editor = {Doe, Jane and others}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FEO2, editor = {Doe, Jane and Roe, Rick and others}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@article{SO1, author = {Doe, Jane and others}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{SO2, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
 EOF
 flrun() { "$PY" "$BIBBER" -b "$TMP/firstlast.bib" "$@" 2>/dev/null; }
 fgrp() { flrun --lang en -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
@@ -1313,6 +1320,17 @@ check "namnformer: kapitelredaktör: {Jane Mary} Doe" "Ek, A. (2020). Kapitel. I
 check "namnformer: kapitelredaktör: Doe, {Hans-Günter} Peter" "Ek, A. (2020). Kapitel. I H.-G. P. Doe (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FKG3)"
 check "namnformer: årssuffix: Doe, {Jane Mary} och Doe, Jane grupperas inte" "(2020) (2020) " "$(fgrp SD1 SD2)"
 check "namnformer: årssuffix: Doe, {Jane Mary} och Doe, Jane Mary grupperas" "(2020a) (2020b) " "$(fgrp SD1 SD3)"
+
+# 'and others' trunkerar listan: et al. i stället för en person, utan &
+check "namnformer: författare: ensam person + others (sv)" "Doe, J. et al. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FO1)"
+check "namnformer: författare: ensam person + others (en)" "Doe, J. et al. (2020). *Bok*. Förlag." "$(flrun --lang en -k FO1)"
+check "namnformer: författare: två personer + others (sv)" "Doe, J., Roe, R. et al. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FO2)"
+check "namnformer: författare: två personer + others (en)" "Doe, J., Roe, R. et al. (2020). *Bok*. Förlag." "$(flrun --lang en -k FO2)"
+check "namnformer: redaktör: ensam person + others (sv)" "Doe, J. et al. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FEO1)"
+check "namnformer: redaktör: ensam person + others (en)" "Doe, J. et al. (Eds.). (2020). *Bok*. Förlag." "$(flrun --lang en -k FEO1)"
+check "namnformer: redaktör: två personer + others (sv)" "Doe, J., Roe, R. et al. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FEO2)"
+check "namnformer: redaktör: två personer + others (en)" "Doe, J., Roe, R. et al. (Eds.). (2020). *Bok*. Förlag." "$(flrun --lang en -k FEO2)"
+check "namnformer: årssuffix: Doe, Jane and others grupperas inte med Doe, Jane" "(2020) (2020) " "$(fgrp SO1 SO2)"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

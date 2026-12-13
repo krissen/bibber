@@ -662,6 +662,9 @@ APA_LABELS = {
         "report_no": "{label} {number}",
         "resreport": "Forskningsrapport", "techreport": "Teknisk rapport",
         "amended": "ändrad t.o.m. {version}",
+        # 'and others' i BibTeX blir 'et al.'; LUB-guiderna använder 'et al.'
+        # även i svensk text ("Lundqvist et al., 2008"), inte 'm. fl.'.
+        "etal": "et al.",
     },
     "en": {
         "no_date": "n.d.", "ed1": "Ed.", "edn": "Eds.", "in": "In",
@@ -672,6 +675,7 @@ APA_LABELS = {
         "report_no": "{label} No. {number}",
         "resreport": "Research report", "techreport": "Technical report",
         "amended": "amended up to and including {version}",
+        "etal": "et al.",
     },
 }
 
@@ -870,6 +874,17 @@ def _split_names(raw):
     return [p.strip() for p in parts if p.strip()]
 
 
+def _name_list(raw):
+    """BibTeX-namnlista → (namn, trunkerad).
+
+    Nyckelordet 'and others' sist i listan trunkerar den (biblatex-manualen,
+    Kime2024biblatex320, avsnitt 2.3.3); det är alltså ingen person."""
+    names = _split_names(raw)
+    if names and names[-1].strip().casefold() == "others":
+        return names[:-1], True
+    return names, False
+
+
 def _is_literal_name(name):
     """Sant om hela namnet är en enda klammergrupp: {Karlstads universitet, X}.
 
@@ -929,9 +944,12 @@ def _person_list(raw, given_first=False):
     efternamnet och ord med liten begynnelsebokstav före det ('von', 'van
     der', 'de') hör till efternamnet; med komma är det 'Efternamn, Förnamn'
     eller 'Efternamn, Jr, Förnamn'. Ett helt klamrat namn är kollektivt och
-    skrivs ut oförändrat."""
+    skrivs ut oförändrat. Nyckelordet 'and others' sist i listan trunkerar
+    den (biblatex-manualen, Kime2024biblatex320, avsnitt 2.3.3) och skrivs
+    som den lokaliserade strängen för et al., inte som en person."""
+    raw_names, has_others = _name_list(raw)
     names = []
-    for name in _split_names(raw):
+    for name in raw_names:
         if _is_literal_name(name):
             names.append(safe_latex_to_text(name).strip())
             continue
@@ -953,15 +971,26 @@ def _person_list(raw, given_first=False):
             names.append(last)
     if len(names) > 20:
         names = names[:19] + ["..."] + [names[-1]]
+    if has_others:
+        names.append(_labels()["etal"])
     return names
 
 
 def _join_names(names, given_first=False):
     """APA 7: 'A, B., & C, D.' (komma före & även vid två namn i
     efternamn-först-form); förnamn-först (kapitelredaktörer): 'A. B & C. D'
-    vid två, 'A, B, & C' vid fler. En ellips ersätter &."""
+    vid två, 'A, B, & C' vid fler. En ellips ersätter &.
+
+    et al. avslutar listan utan &: komma före et al. först när fler än två
+    namn står före (APA 8.17; biblatex-apa, apa.cbx: 'No comma before "et
+    al" if there is only one name preceding it')."""
     if not names:
         return "Unknown"
+    etal = _labels()["etal"]
+    if names[-1] == etal and len(names) > 1:
+        lead = names[:-1]
+        sep = " " if len(lead) <= 2 or lead[-1] == "..." else ", "
+        return ", ".join(lead) + sep + etal
     if len(names) == 1:
         return names[0]
     if names[-2] == "...":
@@ -1697,10 +1726,11 @@ def search_entries(query):
 # -------------------------------------------------
 def parse_authors_for_compact(entry,semicolon=True):
     """Kortform för listvyn: 'Efternamn I', med samma BibTeX-namntolkning
-    som _person_list (Patashnik, BibTeXing)."""
+    som _person_list (Patashnik, BibTeXing); 'and others' blir et al."""
     raw= entry.get("author","") or entry.get("editor","")
+    raw_names, has_others= _name_list(raw)
     out=[]
-    for name in _split_names(raw):
+    for name in raw_names:
         if _is_literal_name(name):
             out.append(safe_latex_to_text(name).strip())
             continue
@@ -1715,6 +1745,12 @@ def parse_authors_for_compact(entry,semicolon=True):
             out.append(f"{last} {given[0].upper()}")
         else:
             out.append(last or safe_latex_to_text(name).strip())
+    if has_others:
+        etal= _labels()["etal"]
+        if out:
+            out[-1]= f"{out[-1]} {etal}"
+        else:
+            out.append(etal)
 
     if semicolon:
         return "; ".join(out)
