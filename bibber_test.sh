@@ -1483,5 +1483,65 @@ PY
 )"
 check "suffixposition: kortformen för okända och ensamma delar" "$(printf '%s\n' "Prabhupāda, Swami, A. C. Bhaktivedanta" "Govinda, R., Singh, Abhimanyu" "Doe, Jane, PhD" "Doe, Jane, IX" "Doe, Jane, Jr., MD" "Li I" "Ii K" "Doe J" "Doe J, II" "IV H" "Doe A" "Ana I")" "$out"
 
+# --- Lint (#33): varningar för misstänkta namn, exitkod 1 vid fynd.
+# Reglerna ändrar inget; R3 är en informationsrad och räknas inte i exitkoden.
+cat > "$TMP/lint.bib" <<'EOF'
+@book{L1, author = {Advance HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L2, author = {He, Ming Fang}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L3, author = {van der Waal, P. N.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L4, author = {Cook, Di}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L5, author = {{Advance HE}}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L6, author = {Coburn C. E.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L7, author = {Brömssen, Kerstin von}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L8, author = {Govinda, R., Singh, Abhimanyu}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L9, author = {Harrell, Frank E, Jr.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L10, author = {xu, Shi-}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L11, author = {vanAntwrpen, Jonathan}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L12, author = {Prabhupāda, Swami, A. C. Bhaktivedanta}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L13, author = {Doe, John I}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L14, author = {Durham, Jr., W. Cole}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L15, author = {Doe, Jean-Luc}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L16, author = {d'Epremesnil, Diane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+EOF
+lrun() { "$PY" "$BIBBER" -b "$TMP/lint.bib" --lint "$@" 2>/dev/null; }
+out="$(lrun --lang sv)"
+expected="$(printf '%s\n' \
+  "L1 [author] \"Advance HE\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Advance HE})" \
+  "L6 [author] \"Coburn C. E.\" R2: efternamnet är en ensam initial och namnet saknar komma" \
+  "L7 [author] \"Brömssen, Kerstin von\" R5: partikel sist i förnamnsdelen (förslag: von Brömssen, Kerstin)" \
+  "L8 [author] \"Govinda, R., Singh, Abhimanyu\" R6: fler komman än ett namn har; saknas 'and'?" \
+  "L9 [author] \"Harrell, Frank E, Jr.\" R3: suffix räddat från fel position (informationsrad) (förslag: Harrell, F. E., Jr.)" \
+  "L10 [author] \"xu, Shi-\" R7: förnamnet slutar med bindestreck" \
+  "L11 [author] \"vanAntwrpen, Jonathan\" R8: hopskriven partikel i efternamnet (förslag: van Antwrpen)" \
+  "L12 [author] \"Prabhupāda, Swami, A. C. Bhaktivedanta\" R6: fler komman än ett namn har; saknas 'and'?")"
+check "lint: en rad per fynd" "$expected" "$out"
+contains "lint: R1 sann träff" 'L1 [author] "Advance HE" R1:' "$out"
+contains "lint: R2 sann träff" 'L6 [author] "Coburn C. E." R2:' "$out"
+contains "lint: R3 sann träff" 'L9 [author] "Harrell, Frank E, Jr." R3:' "$out"
+contains "lint: R5 sann träff" 'L7 [author] "Brömssen, Kerstin von" R5:' "$out"
+contains "lint: R6 sann träff" 'L8 [author] "Govinda, R., Singh, Abhimanyu" R6:' "$out"
+contains "lint: R7 sann träff" 'L10 [author] "xu, Shi-" R7:' "$out"
+contains "lint: R8 sann träff" 'L11 [author] "vanAntwrpen, Jonathan" R8:' "$out"
+lacks "lint: He, Ming Fang flaggas inte" "L2" "$out"
+lacks "lint: van der Waal flaggas inte" "L3" "$out"
+lacks "lint: Cook, Di flaggas inte" "L4" "$out"
+lacks "lint: klamrat gruppnamn flaggas inte" "L5" "$out"
+lacks "lint: Doe, John I flaggas inte" "L13" "$out"
+lacks "lint: Durham, Jr., W. Cole flaggas inte" "L14" "$out"
+lacks "lint: Doe, Jean-Luc flaggas inte" "L15" "$out"
+lacks "lint: d'Epremesnil flaggas inte" "L16" "$out"
+lacks "lint: ingen referensutskrift i lintläget" "(2020)." "$out"
+"$PY" "$BIBBER" -b "$TMP/lint.bib" --lint >/dev/null 2>&1
+check "lint: exitkod 1 vid fynd" "1" "$?"
+cat > "$TMP/lint_info.bib" <<'EOF'
+@book{I1, author = {Harrell, Frank E, Jr.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+EOF
+"$PY" "$BIBBER" -b "$TMP/lint_info.bib" --lint >/dev/null 2>&1
+check "lint: R3 räknas inte i exitkoden" "0" "$?"
+cat > "$TMP/lint_one.bib" <<'EOF'
+@book{L1, author = {Advance HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+EOF
+check "lint: engelska" "L1 [author] \"Advance HE\" R1: possible organization name; brace the name (suggestion: {Advance HE})" "$("$PY" "$BIBBER" -b "$TMP/lint_one.bib" --lint --lang en 2>/dev/null)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
