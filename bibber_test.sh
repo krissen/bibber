@@ -1023,5 +1023,187 @@ check "versala fältnamn: dubblett, det första vinner" \
 check "versala fältnamn: ett tomt första värde skuggar inte" \
     "Late, L. (2019). *Boken*. F." "$(urun --lang en -k UppTom)"
 
+# --- Årssuffix: samma författare och år i ett -k-anrop ger a, b, … (#27;
+# PurdueOWLndapa7authors s. 5; LUB2026apa7anotherlanguage: Ljungberg (2002a)).
+# Mer specifikt datum sist, sedan titel alfabetiskt; utskriftsordningen är
+# anroparens. Ensam nyckel, olika år och olika författare ger inget suffix.
+cat > "$TMP/suffix.bib" <<'EOF'
+@misc{TeiB, author = {{TEI Consortium}}, title = {Guidelines, chapter 22}, year = {2026}, publisher = {TEI}}
+@misc{TeiA, author = {{TEI Consortium}}, title = {Guidelines, chapter 12}, year = {2026}, publisher = {TEI}}
+@misc{TeiOld, author = {{TEI Consortium}}, title = {Guidelines, chapter 1}, year = {2025}, publisher = {TEI}}
+@article{BerB, author = {Berndt, Thomas J.}, title = {Friendship and three A's}, journal = {J}, year = {2004}}
+@article{BerA, author = {Berndt, Thomas J.}, title = {Children's friendships}, journal = {J}, year = {2004}}
+@article{AnnanA, author = {Annan, Anna}, title = {Annat verk}, journal = {J}, year = {2004}}
+@article{DatB, author = {Dat, Dan}, title = {Alfa}, journal = {J}, year = {2010}, date = {2010-05-02}}
+@article{DatA, author = {Dat, Dan}, title = {Omega}, journal = {J}, year = {2010}, date = {2010-03-01}}
+@article{DatC, author = {Dat, Dan}, title = {Zeta}, journal = {J}, year = {2010}}
+@article{NdA, author = {Nd, Nina}, title = {Ett}, journal = {J}}
+@article{NdB, author = {Nd, Nina}, title = {Två}, journal = {J}}
+@article{EdA, editor = {Ed, Eva}, title = {Redigerad}, journal = {J}, year = {2001}}
+@article{EdB, author = {Ed, Eva}, title = {Skriven}, journal = {J}, year = {2001}}
+EOF
+srun() { "$PY" "$BIBBER" -b "$TMP/suffix.bib" "$@" 2>/dev/null; }
+check "årssuffix: organisation, bokstav efter titelordning (kapitel 12 före 22)" \
+"TEI Consortium. (2026a). *Guidelines, chapter 12*. TEI.
+
+TEI Consortium. (2026b). *Guidelines, chapter 22*. TEI." "$(srun --lang en -k TeiA TeiB)"
+check "årssuffix: utskriftsordningen följer anroparen, bokstaven APA-ordningen" \
+"TEI Consortium. (2026b). *Guidelines, chapter 22*. TEI.
+
+TEI Consortium. (2026a). *Guidelines, chapter 12*. TEI." "$(srun --lang en -k TeiB TeiA)"
+check "årssuffix: personförfattare" \
+"Berndt, T. J. (2004b). Friendship and three A's. *J*.
+
+Berndt, T. J. (2004a). Children's friendships. *J*." "$(srun --lang en -k BerB BerA)"
+check "årssuffix: svenska" \
+"Berndt, T. J. (2004b). Friendship and three A's. *J*.
+
+Berndt, T. J. (2004a). Children's friendships. *J*." "$(srun --lang sv -k BerB BerA)"
+check "årssuffix: --keys-fil" \
+"Berndt, T. J. (2004a). Children's friendships. *J*.
+
+Berndt, T. J. (2004b). Friendship and three A's. *J*." "$(printf 'BerA\nBerB\n' | srun --lang en --keys -)"
+check "årssuffix: samma år, olika författare får inget" \
+"Annan, A. (2004). Annat verk. *J*.
+
+Berndt, T. J. (2004a). Children's friendships. *J*." "$(srun --lang en -k AnnanA BerA BerB | head -3)"
+check "årssuffix: ensam nyckel får inget" \
+"TEI Consortium. (2026). *Guidelines, chapter 22*. TEI." "$(srun --lang en -k TeiB)"
+check "årssuffix: olika år får inget" \
+"TEI Consortium. (2025). *Guidelines, chapter 1*. TEI." "$(srun --lang en -k TeiOld TeiA | head -1)"
+check "årssuffix: samma nyckel två gånger räknas en gång" \
+"TEI Consortium. (2026). *Guidelines, chapter 22*. TEI.
+
+TEI Consortium. (2026). *Guidelines, chapter 22*. TEI." "$(srun --lang en -k TeiB TeiB)"
+check "årssuffix: bara år först, sedan datum kronologiskt" \
+"Dat, D. (2010c). Alfa. *J*.
+
+Dat, D. (2010b). Omega. *J*.
+
+Dat, D. (2010a). Zeta. *J*." "$(srun --lang en -k DatB DatA DatC)"
+check "årssuffix: n.d. får inget suffix (regeln står inte i guiderna)" \
+"Nd, N. (n.d.). Ett. *J*.
+
+Nd, N. (n.d.). Två. *J*." "$(srun --lang en -k NdA NdB)"
+check "årssuffix: redaktör och författare är olika grupper" \
+"Ed, E. (Ed.). (2001). Redigerad. *J*.
+
+Ed, E. (2001). Skriven. *J*." "$(srun --lang en -k EdA EdB)"
+check "årssuffix: bib-utdata oförändrat" "0" "$(srun -f bib -k TeiA TeiB | grep -c '2026[ab]')"
+
+# --- Årssuffix grupperas på författarledet som skrivs ut, inte på BibTeX-strängen
+# (#27): allt i rå BibTeX som inte syns i utskriften ska ge samma grupp.
+cat > "$TMP/suffixrend.bib" <<'EOF'
+@article{RaA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RaB, author = {Doe, {Jane}}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RbA, author = {Hedlund, Åsa}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RbB, author = {Hedlund, {\AA}sa}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RcA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RcB, author = {Doe, J.}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RdA, author = {Doe,   Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RdB, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
+@article{ReA, author = {Doe, Jane and Roe, Rick}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{ReB, author = {Doe, Jane  and  Roe, Rick}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RfA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RfB, author = {Doe, Rick}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RgA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RgB, author = {Doe, Jane and Roe, Rick}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RhA, author = {Doe, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RhB, author = {Doe, Janet}, title = {Beta}, journal = {J}, year = {2020}}
+@article{RjA, author = {Jane Doe}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{RjB, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
+@misc{RiA, author = {{Doe, Jane}}, title = {Alfa}, year = {2020}}
+@misc{RiB, author = {{Doe, Jane}}, title = {Beta}, year = {2020}}
+EOF
+rrun() { "$PY" "$BIBBER" -b "$TMP/suffixrend.bib" --lang en "$@" 2>/dev/null; }
+rgrp() { rrun -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
+check "årssuffix, renderad grupp: klammer runt förnamn" "(2020a) (2020b) " "$(rgrp RaA RaB)"
+check "årssuffix, renderad grupp: LaTeX-escape mot unicode" "(2020a) (2020b) " "$(rgrp RbA RbB)"
+check "årssuffix, renderad grupp: fullt förnamn mot initial" "(2020a) (2020b) " "$(rgrp RcA RcB)"
+check "årssuffix, renderad grupp: extra blanksteg" "(2020a) (2020b) " "$(rgrp RdA RdB)"
+check "årssuffix, renderad grupp: and-separator med blanksteg" "(2020a) (2020b) " "$(rgrp ReA ReB)"
+check "årssuffix, renderad grupp: olika initial ger inget suffix" "(2020) (2020) " "$(rgrp RfA RfB)"
+check "årssuffix, renderad grupp: en författare mot två ger inget suffix" "(2020) (2020) " "$(rgrp RgA RgB)"
+check "årssuffix, renderad grupp: Jane mot Janet har samma initial och grupperas" "(2020a) (2020b) " "$(rgrp RhA RhB)"
+check "årssuffix, renderad grupp: 'Förnamn Efternamn' skrivs ut annorlunda och grupperas inte" "(2020) (2020) " "$(rgrp RjA RjB)"
+check "årssuffix, renderad grupp: gruppförfattare i klammer" "(2020a) (2020b) " "$(rgrp RiA RiB)"
+
+# --- Årssuffix: `month` i BibTeX ger samma datumnyckel som biblatex-`date`
+# (Codex-fynd på PR #28): mars "Zeta" före maj "Alpha", och {3}, mar och
+# 2020-03 är samma datum. Bara år räknas som mindre specifikt än år + månad.
+cat > "$TMP/suffixmonth.bib" <<'EOF'
+@article{CodMay, author = {Codex, Carl}, title = {Alpha}, journal = {J}, year = {2020}, month = {May}}
+@article{CodMar, author = {Codex, Carl}, title = {Zeta}, journal = {J}, year = {2020}, month = mar}
+@article{EqDate, author = {Eq, Eva}, title = {Alpha}, journal = {J}, year = {2020}, date = {2020-03}}
+@article{EqNum, author = {Eq, Eva}, title = {Bravo}, journal = {J}, year = {2020}, month = {3}}
+@article{EqMar, author = {Eq, Eva}, title = {Charlie}, journal = {J}, year = {2020}, month = mar}
+@article{YfMar, author = {Yonly, Sara}, title = {Alpha}, journal = {J}, year = {2020}, month = {3}}
+@article{YfYear, author = {Yonly, Sara}, title = {Zulu}, journal = {J}, year = {2020}}
+@article{CaseDate, author = {Case, Clara}, title = {Alpha}, journal = {J}, year = {2020}, date = {2020-03}}
+@article{CasePad, author = {Case, Clara}, title = {Bravo}, journal = {J}, year = {2020}, month = {03}}
+@article{CaseFull, author = {Case, Clara}, title = {Charlie}, journal = {J}, year = {2020}, month = {MARCH}}
+EOF
+mrun() { "$PY" "$BIBBER" -b "$TMP/suffixmonth.bib" --lang en "$@" 2>/dev/null; }
+check "årssuffix, month: Codex-exemplet maj Alpha och mars Zeta kronologiskt" \
+"Codex, C. (2020b). Alpha. *J*.
+
+Codex, C. (2020a). Zeta. *J*." "$(mrun -k CodMay CodMar)"
+check "årssuffix, month: {3} och mar ger samma ordning som date 2020-03" \
+"Eq, E. (2020c). Charlie. *J*.
+
+Eq, E. (2020b). Bravo. *J*.
+
+Eq, E. (2020a). Alpha. *J*." "$(mrun -k EqMar EqNum EqDate)"
+check "årssuffix, month: bara år före år + månad" \
+"Yonly, S. (2020b). Alpha. *J*.
+
+Yonly, S. (2020a). Zulu. *J*." "$(mrun -k YfMar YfYear)"
+check "årssuffix, month: {03} och MARCH ger samma ordning som date 2020-03" \
+"Case, C. (2020c). Charlie. *J*.
+
+Case, C. (2020b). Bravo. *J*.
+
+Case, C. (2020a). Alpha. *J*." "$(mrun -k CaseFull CasePad CaseDate)"
+
+# --- Årssuffix: inledande "A"/"An"/"The" ignoreras i titelnyckeln
+# (McAdoo2022apaalphabetize); utskriften är oförändrad. Hela ordet krävs:
+# "Another" behålls, och en titel som bara är "The" kraschar inte.
+cat > "$TMP/suffixarticle.bib" <<'EOF'
+@article{TA1, author = {Art, Anna}, title = {The apple}, journal = {J}, year = {2020}}
+@article{TA2, author = {Art, Anna}, title = {Banana}, journal = {J}, year = {2020}}
+@article{TB1, author = {Piece, Pia}, title = {A mango}, journal = {J}, year = {2020}}
+@article{TB2, author = {Piece, Pia}, title = {an apple}, journal = {J}, year = {2020}}
+@article{TB3, author = {Piece, Pia}, title = {Banana}, journal = {J}, year = {2020}}
+@article{TC1, author = {Whole, Wendy}, title = {Another zebra}, journal = {J}, year = {2020}}
+@article{TC2, author = {Whole, Wendy}, title = {The avocado}, journal = {J}, year = {2020}}
+@article{TC3, author = {Whole, Wendy}, title = {Banana}, journal = {J}, year = {2020}}
+@article{TD1, author = {Only, Olga}, title = {The}, journal = {J}, year = {2020}}
+@article{TD2, author = {Only, Olga}, title = {the apple}, journal = {J}, year = {2020}}
+@article{TD3, author = {Only, Olga}, title = {Banana}, journal = {J}, year = {2020}}
+EOF
+arun() { "$PY" "$BIBBER" -b "$TMP/suffixarticle.bib" --lang en "$@" 2>/dev/null; }
+check "årssuffix, artikel: The apple före Banana (apple a, Banana b)" \
+"Art, A. (2020a). The apple. *J*.
+
+Art, A. (2020b). Banana. *J*." "$(arun -k TA1 TA2)"
+check "årssuffix, artikel: A och an ignoreras (an apple a, Banana b, A mango c)" \
+"Piece, P. (2020c). A mango. *J*.
+
+Piece, P. (2020a). An apple. *J*.
+
+Piece, P. (2020b). Banana. *J*." "$(arun -k TB1 TB2 TB3)"
+check "årssuffix, artikel: Another strippas inte (helt ord)" \
+"Whole, W. (2020a). Another zebra. *J*.
+
+Whole, W. (2020b). The avocado. *J*.
+
+Whole, W. (2020c). Banana. *J*." "$(arun -k TC1 TC2 TC3)"
+check "årssuffix, artikel: titel som bara är The kraschar inte och står kvar" \
+"Only, O. (2020c). The. *J*.
+
+Only, O. (2020a). The apple. *J*.
+
+Only, O. (2020b). Banana. *J*." "$(arun -k TD1 TD2 TD3)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1044,7 +1044,15 @@ def _legislation_parts(entry):
     return designation, title, version
 
 
-def generate_apa(entry, key=None):
+def _author_lead(raw):
+    """Författarledet som det skrivs ut, utan redaktörsmarkering och punkt.
+
+    Delas av generate_apa och årssuffixets gruppnyckel, så att två poster
+    grupperas exakt när deras författarled blir identiska i utskriften."""
+    return _join_names(_person_list(raw))
+
+
+def generate_apa(entry, key=None, year_suffix=""):
     """
     APA 7-formatering (svenska eller engelska efter LANGUAGE).
       - Upp till 20 författare/redaktörer, därefter '...' och sista namnet.
@@ -1082,8 +1090,7 @@ def generate_apa(entry, key=None):
     # LUB2026apa7nolistedauthor s. 1; biblatex-apa:s author/editor-makro gör
     # detsamma). Utan titel finns inget att flytta, och "Unknown" står kvar.
     anonymous = not raw_author and bool(entry.get("title", "").strip())
-    names = _person_list(raw_author) if raw_author else ["Unknown"]
-    authors_str = _join_names(names)
+    authors_str = _author_lead(raw_author) if raw_author else _join_names([])
     if is_editor:
         n_ed = len(_split_names(raw_author))
         authors_str += f" ({lab['ed1'] if n_ed == 1 else lab['edn']})"
@@ -1093,6 +1100,10 @@ def generate_apa(entry, key=None):
 
     # 2) År
     yr = entry.get("year", "") or entry.get("date", "")[:4] or lab["no_date"]
+    # Årssuffix (a, b, …) sätts av anroparen när flera verk delar författare
+    # och år (PurdueOWLndapa7authors s. 5). Utan år (n.d.) ges inget suffix.
+    if year_suffix and yr != lab["no_date"]:
+        yr += year_suffix
 
     # 3) Titel
     title = _join_title(entry.get("title", ""), entry.get("subtitle", "")) or "Untitled"
@@ -1333,7 +1344,7 @@ def generate_bib_entry(key, entry):
     return "\n".join(lines)
 
 
-def get_output(key, entry, output_format):
+def get_output(key, entry, output_format, year_suffix=""):
     """
     Returnerar referens i önskat format.
 
@@ -1348,7 +1359,172 @@ def get_output(key, entry, output_format):
     if output_format == "bib":
         return generate_bib_entry(key, entry)
     else:
-        return generate_apa(entry, key)
+        return generate_apa(entry, key, year_suffix)
+
+
+def _find_entry(citation_key):
+    """Slår upp (nyckel, entry) för en citation key, eller None.
+
+    Nyckeln matchas utan hänsyn till versaler; i andra hand mot alias i
+    fältet ids (biblatex: "An entry may be cited by any of its aliases",
+    Kime2024biblatex320 s. 30). Så fortsätter en gammal nyckel, t.ex. en
+    sammanslagen språkdubblett, att fungera.
+    """
+    if not bib_data:
+        return None
+    key_lower = citation_key.lower()
+    for key, entry in bib_data.items():
+        if key.lower() == key_lower:
+            return key, entry
+    for key, entry in bib_data.items():
+        aliases = [a.strip().lower() for a in entry.get("ids", "").split(",")]
+        if key_lower in aliases:
+            return key, entry
+    return None
+
+
+def _suffix_letters(n):
+    """Löpande bokstavsföljd a, b, …, z, aa, ab, … (n räknas från 0)."""
+    out = ""
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(97 + r) + out
+    return out
+
+
+def _suffix_group_key(entry):
+    """Grupp för årssuffix: (författarlista, redaktörsflagga, år), eller None.
+
+    Gruppnyckeln är författarledet som det skrivs ut (_author_lead), inte
+    BibTeX-strängen: klammer, LaTeX-escapes och blanksteg som inte syns i
+    utskriften ska inte skilja två verk åt.
+    Verk av samma författare, eller samma grupp av författare i samma
+    ordning, med samma år får suffix (PurdueOWLndapa7authors s. 5, "Two or
+    more works by the same author in the same year"; LUB2026apa7anotherlanguage
+    visar Ljungberg (2002a) och (2002b)). Verk utan författare och
+    redaktör, och verk utan år (n.d.), grupperas inte: för n.d.-a står
+    ingen regel i de APA-guider biblioteket har. I ett kapitel är `editor`
+    bokens redaktör och räknas inte som upphovsman, som i generate_apa.
+    """
+    is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
+    raw_author = entry.get("author", "")
+    if not is_chapter and not raw_author:
+        raw_author = entry.get("editor", "")
+        is_editor = bool(raw_author)
+    else:
+        is_editor = False
+    yr = entry.get("year", "") or entry.get("date", "")[:4]
+    if not raw_author.strip() or not yr.strip():
+        return None
+    return (_author_lead(raw_author), is_editor, yr.strip())
+
+
+# BibTeX-månader: siffra, tremånadersmakro (jan, feb, mar, …) eller fullt
+# engelskt namn. Nyckeln är skiftlägesokänslig genom _month_number.
+_MONTH_NUMBERS = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+
+def _month_number(raw):
+    """Månadsnummer 1–12 för ett BibTeX-fält `month`, eller None.
+
+    Accepterar siffra (1–12, även 03), BibTeX-makro och fullt engelskt
+    namn, skiftlägesokänsligt. Annat (tomt, 0, 13, okänt ord) ger None:
+    posten behandlas då som "bara år", som för ett datum utan månad.
+    """
+    text = str(raw or "").strip().strip("{}").strip().strip('"').strip()
+    text = text.casefold().rstrip(".")
+    if text.isdigit():
+        number = int(text)
+        return number if 1 <= number <= 12 else None
+    return _MONTH_NUMBERS.get(text)
+
+
+def _suffix_title_key(title):
+    """Titelns sorteringsidentitet inom en grupp, utan inledande artikel.
+
+    Vid samma författare och datum alfabetiseras verken efter titel, och
+    där ignoreras "a", "an" och "the" i början av titeln
+    (McAdoo2022apaalphabetize, APA Style-bloggen 2022-02-22: "ignore
+    "a," "an," or "the" at the start of either title"). Bara
+    sorteringsidentiteten ändras; utskriften är oförändrad. Artikeln ska
+    vara ett helt ord följt av blanksteg, skiftlägesokänsligt: "Another"
+    behålls, och en titel som bara är "The" står kvar ("the") i stället
+    för att bli tom.
+    """
+    key = title.casefold().lstrip()
+    return re.sub(r"^(?:an|a|the)\s+", "", key, count=1)
+
+
+def _suffix_sort_key(entry):
+    """Ordning inom en grupp: mer specifikt datum, sedan titel.
+
+    Verk med bara år först, sedan efter datum kronologiskt; vid samma datum
+    alfabetiskt efter titel (PurdueOWLndapa7authors s. 5), utan inledande
+    "a"/"an"/"the" i titeln (McAdoo2022apaalphabetize). Verk i en serie
+    ska ordnas efter platsen i serien; det fältet finns inte i biblatex-
+    posterna här, så titeln avgör (delnumret står i titeln).
+
+    En BibTeX-post utan biblatex-`date` kan ändå ha ett datum: `year` och
+    `month` för sig. Månaden normaliseras in i datumnyckeln (2020 + 3 blir
+    2020-03), så `month = {3}`, `month = mar` och `date = {2020-03}` ger
+    samma nyckel och ordnas kronologiskt, inte alfabetiskt efter titel.
+    Står det ett mer specifikt `date` vinner det; `month` läses bara när
+    `date` saknas eller bara anger året.
+    """
+    date = (entry.get("date", "") or "").strip()
+    specific = date if len(date) > 4 else ""
+    if not specific:
+        month = _month_number(entry.get("month", ""))
+        if month is not None:
+            year = (entry.get("year", "") or date[:4]).strip()
+            if year:
+                specific = f"{year}-{month:02d}"
+    title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+    title = safe_latex_to_text(title).replace("{", "").replace("}", "")
+    return (bool(specific), specific, _suffix_title_key(title))
+
+
+def year_suffixes(found):
+    """Beräknar årssuffix för de poster som skrivs ut i ett anrop.
+
+    Args:
+        found: lista med (nyckel, entry) i utskriftsordning
+
+    Returns:
+        dict nyckel -> suffix ('a', 'b', …). Poster som är ensamma i sin
+        grupp saknas i resultatet. Samma post två gånger räknas en gång.
+    """
+    groups = {}
+    seen = set()
+    for key, entry in found:
+        if key in seen:
+            continue
+        seen.add(key)
+        gk = _suffix_group_key(entry)
+        if gk is not None:
+            groups.setdefault(gk, []).append((key, entry))
+    result = {}
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        members.sort(key=lambda m: _suffix_sort_key(m[1]))
+        for i, (key, _entry) in enumerate(members):
+            result[key] = _suffix_letters(i)
+    return result
 
 
 def get_reference_by_key(citation_key, output_format="apa"):
@@ -1362,24 +1538,11 @@ def get_reference_by_key(citation_key, output_format="apa"):
     Returns:
         Formaterad referens eller None om ej funnen
     """
-    if not bib_data:
+    hit = _find_entry(citation_key)
+    if not hit:
         return None
-
-    # Sök case-insensitive
-    key_lower = citation_key.lower()
-    for key, entry in bib_data.items():
-        if key.lower() == key_lower:
-            return get_output(key, entry, output_format)
-
-    # Alias i fältet ids (biblatex: "An entry may be cited by any of its
-    # aliases", Kime2024biblatex320 s. 30). Så fortsätter en gammal nyckel,
-    # t.ex. en sammanslagen språkdubblett, att fungera.
-    for key, entry in bib_data.items():
-        aliases = [a.strip().lower() for a in entry.get("ids", "").split(",")]
-        if key_lower in aliases:
-            return get_output(key, entry, output_format)
-
-    return None
+    key, entry = hit
+    return get_output(key, entry, output_format)
 
 
 def get_first_search_result(query_terms, output_format="apa"):
@@ -2623,12 +2786,17 @@ def main():
 
         outputs = []
         missing = []
+        found = []
         for k in args.key:
-            out = get_reference_by_key(k, args.format)
-            if out:
-                outputs.append(out)
+            hit = _find_entry(k)
+            if hit:
+                found.append(hit)
             else:
                 missing.append(k)
+        # Årssuffix bara för APA-utskrift; bib-utdraget är oförändrat.
+        suffixes = year_suffixes(found) if args.format != "bib" else {}
+        for key, entry in found:
+            outputs.append(get_output(key, entry, args.format, suffixes.get(key, "")))
         if outputs:
             print("\n\n".join(outputs))
         for k in missing:

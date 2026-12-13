@@ -103,6 +103,12 @@ A few rules that go beyond the obvious:
   named by key or by an `ids` alias. The option can be repeated.
   `--no-translation` drops it everywhere. The krissen-tex module
   `krissen_translation` does the same in biblatex-apa.
+- **Year suffixes.** When one `-k`/`--keys` call prints several works by the
+  same author (or the same group of authors) in the same year, the year gets
+  a letter: `(2004a)`, `(2004b)`. Letters follow the APA 7 order (year-only
+  works first, then by date, then alphabetically by title), whatever order
+  the keys were given in. A single key, works with different authors or
+  years, and undated works get no suffix.
 - **Aliases.** `-k` also finds an entry by any key listed in its `ids` field,
   as biblatex does.
 - **Crossref.** Chapters inherit their volume's fields the way biblatex does,
