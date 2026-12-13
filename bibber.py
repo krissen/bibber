@@ -678,7 +678,7 @@ APA_LABELS = {
         "lint_r5": "partikel sist i förnamnsdelen",
         "lint_r6": "fler komman än ett namn har; saknas 'and'?",
         "lint_r7": "förnamnet slutar med bindestreck",
-        "lint_r8": "hopskriven partikel i efternamnet",
+        "lint_r8": "hopskriven partikel eller felversaliserat efternamn",
         "lint_suggestion": "förslag: {form}",
     },
     "en": {
@@ -697,7 +697,7 @@ APA_LABELS = {
         "lint_r5": "particle at the end of the given name",
         "lint_r6": "more commas than a name has; missing 'and'?",
         "lint_r7": "the given name ends with a hyphen",
-        "lint_r8": "glued particle in the surname",
+        "lint_r8": "glued particle or mis-capitalized surname",
         "lint_suggestion": "suggestion: {form}",
     },
 }
@@ -2958,10 +2958,7 @@ def _name_findings(name):
         glued = _GLUED_RE.match(word)
         fixed.extend([glued.group(1), glued.group(2)] if glued else [word])
     if fixed != surname_words:
-        suggestion = ", ".join(filter(None, [" ".join(fixed), " ".join(given)]))
-        for word in surname_words:
-            if _GLUED_RE.match(word):
-                findings.append(("R8", lab["lint_r8"], suggestion))
+        findings.append(("R8", lab["lint_r8"], ""))
     return findings
 
 

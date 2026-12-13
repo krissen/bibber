@@ -80,7 +80,8 @@ code.
 - `R6` more top-level commas than a name has, beyond the suffix pattern
   (`Govinda, R., Singh, Abhimanyu`).
 - `R7` the given name ends with a hyphen (`xu, Shi-`).
-- `R8` a particle is glued to the surname (`vanAntwrpen`).
+- `R8` a particle is glued to the surname, or the surname is
+  mis-capitalized (`vanAntwrpen`).
 
 The rules only warn; they never change the entry. Fix the data in the library.
 

@@ -1512,7 +1512,7 @@ expected="$(printf '%s\n' \
   "L8 [author] \"Govinda, R., Singh, Abhimanyu\" R6: fler komman än ett namn har; saknas 'and'?" \
   "L9 [author] \"Harrell, Frank E, Jr.\" R3: suffix räddat från fel position (informationsrad) (förslag: Harrell, Jr., Frank E)" \
   "L10 [author] \"xu, Shi-\" R7: förnamnet slutar med bindestreck" \
-  "L11 [author] \"vanAntwrpen, Jonathan\" R8: hopskriven partikel i efternamnet (förslag: van Antwrpen, Jonathan)" \
+  "L11 [author] \"vanAntwrpen, Jonathan\" R8: hopskriven partikel eller felversaliserat efternamn" \
   "L12 [author] \"Prabhupāda, Swami, A. C. Bhaktivedanta\" R6: fler komman än ett namn har; saknas 'and'?")"
 check "lint: en rad per fynd" "$expected" "$out"
 contains "lint: R1 sann träff" 'L1 [author] "Advance HE" R1:' "$out"
@@ -1566,10 +1566,10 @@ cases = [
 ]
 for name, rule in cases:
     findings = m._name_findings(name)
-    if rule is None:
-        print(f"{name} | inget förslag | ren={not findings}")
+    sug = next((s for r, _, s in findings if r == rule), None) if rule else None
+    if not sug:
+        print(f"{name} | inget förslag | fynd={[r for r, _, _ in findings]}")
         continue
-    sug = next((s for r, _, s in findings if r == rule), "-")
     if rule == "R1":
         print(f"{name} | {sug} | literal={m._is_literal_name(sug)} | ren={not m._name_findings(sug)}")
         continue
@@ -1588,9 +1588,9 @@ check "lint: förslagen är giltiga och lintrena" "$(printf '%s\n' \
   "Waal, Pieter van der | van der Waal, Pieter | ('van der Waal', 'Pieter', '') | ren=True" \
   "Cruz, Juan de la | de la Cruz, Juan | ('de la Cruz', 'Juan', '') | ren=True" \
   "Eck, Nees Jan van | van Eck, Nees Jan | ('van Eck', 'Nees Jan', '') | ren=True" \
-  "vanAntwrpen, Jonathan | van Antwrpen, Jonathan | ('van Antwrpen', 'Jonathan', '') | ren=True" \
+  "vanAntwrpen, Jonathan | inget förslag | fynd=['R8']" \
   "Advance HE | {Advance HE} | literal=True | ren=True" \
-  "{Advance HE} | inget förslag | ren=True")" "$out"
+  "{Advance HE} | inget förslag | fynd=[]")" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
