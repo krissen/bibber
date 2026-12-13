@@ -1243,6 +1243,15 @@ cat > "$TMP/firstlast.bib" <<'EOF'
 @article{SFB, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
 @article{SFC, author = {Janet Doe}, title = {Gamma}, journal = {J}, year = {2020}}
 @book{FB1, author = {Jane Doe and Smith, John}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FG1, author = {Doe, {Jane Mary}}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FG2, author = {{Jane Mary} Doe}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FG3, author = {Doe, {Hans-Günter} Peter}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@incollection{FKG1, author = {Ek, Anna}, editor = {Doe, {Jane Mary}}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
+@incollection{FKG2, author = {Ek, Anna}, editor = {{Jane Mary} Doe}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
+@incollection{FKG3, author = {Ek, Anna}, editor = {Doe, {Hans-Günter} Peter}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
+@article{SD1, author = {Doe, {Jane Mary}}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{SD2, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
+@article{SD3, author = {Doe, Jane Mary}, title = {Gamma}, journal = {J}, year = {2020}}
 EOF
 flrun() { "$PY" "$BIBBER" -b "$TMP/firstlast.bib" "$@" 2>/dev/null; }
 fgrp() { flrun --lang en -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
@@ -1294,6 +1303,16 @@ check "namnformer: årssuffix: Doe, Jane och Janet Doe grupperas" "(2020a) (2020
 
 # Blandad lista: båda formerna i samma fält
 check "namnformer: blandad lista" "Doe, J., & Smith, J. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FB1)"
+
+# Klamrad förnamnsgrupp: ett element kan bära flera förnamn
+check "namnformer: författare: Doe, {Jane Mary}" "Doe, J. M. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FG1)"
+check "namnformer: författare: {Jane Mary} Doe" "Doe, J. M. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FG2)"
+check "namnformer: författare: Doe, {Hans-Günter} Peter" "Doe, H.-G. P. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FG3)"
+check "namnformer: kapitelredaktör: Doe, {Jane Mary}" "Ek, A. (2020). Kapitel. I J. M. Doe (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FKG1)"
+check "namnformer: kapitelredaktör: {Jane Mary} Doe" "Ek, A. (2020). Kapitel. I J. M. Doe (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FKG2)"
+check "namnformer: kapitelredaktör: Doe, {Hans-Günter} Peter" "Ek, A. (2020). Kapitel. I H.-G. P. Doe (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FKG3)"
+check "namnformer: årssuffix: Doe, {Jane Mary} och Doe, Jane grupperas inte" "(2020) (2020) " "$(fgrp SD1 SD2)"
+check "namnformer: årssuffix: Doe, {Jane Mary} och Doe, Jane Mary grupperas" "(2020a) (2020b) " "$(fgrp SD1 SD3)"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

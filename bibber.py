@@ -908,13 +908,16 @@ def _unless_author(value, raw_author):
 
 
 def _initials(given):
-    """Initialer för förnamnsorden: 'Jane Mary' → 'J. M.', 'Hans-Günter' → 'H.-G.'."""
+    """Initialer för förnamnsorden: 'Jane Mary' → 'J. M.', 'Hans-Günter' → 'H.-G.'.
+
+    Ett klamrat förnamn är ett element men kan bära flera ord: 'Doe, {Jane
+    Mary}' ska ge 'J. M.', inte 'J.'."""
     out = []
     for word in given:
-        text = safe_latex_to_text(word).strip()
-        # Bindestreckat förnamn: Hans-Günter → H.-G.
-        sub = [g for g in text.split("-") if g]
-        out.append("-".join(f"{g[0].upper()}." for g in sub))
+        for token in safe_latex_to_text(word).split():
+            # Bindestreckat förnamn: Hans-Günter → H.-G.
+            sub = [g for g in token.split("-") if g]
+            out.append("-".join(f"{g[0].upper()}." for g in sub))
     return " ".join(i for i in out if i)
 
 
