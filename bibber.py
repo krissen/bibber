@@ -2896,6 +2896,22 @@ def _name_segments(name):
     return [s.strip() for s in segs]
 
 
+def _bib_name(parts, jr):
+    """BibTeX-formen av ett tolkat namn: 'Efternamn, Jr., Förnamn'.
+
+    Förslagen ska vara giltig BibTeX-data som kan sättas in i stället för
+    namnet: en ny lintkörning ska då vara tom."""
+    family = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+    given = " ".join(safe_latex_to_text(p).strip() for p in parts.first)
+    suffix = _format_suffix(jr)
+    out = family
+    if suffix:
+        out += f", {suffix}"
+    if given:
+        out += f", {given}"
+    return out
+
+
 def _name_findings(name):
     """(regel, förklaring, förslag) för ett namn; tom lista utan fynd."""
     if _is_literal_name(name):
@@ -2918,14 +2934,16 @@ def _name_findings(name):
     raw = parse_single_name_into_parts(name, strict=False)
     if (list(raw.jr), list(raw.first), list(raw.last)) != (
             list(jr), list(parts.first), list(parts.last)):
-        apa = _person_list(name)
-        findings.append(("R3", lab["lint_r3"], apa[0] if apa else ""))
+        findings.append(("R3", lab["lint_r3"], _bib_name(parts, jr)))
 
     given = [w for p in parts.first for w in safe_latex_to_text(p).split()]
-    if given and given[-1] in _NAME_PARTICLES:
-        rest = " ".join(given[:-1])
-        findings.append(("R5", lab["lint_r5"],
-                         f"{given[-1]} {surname}" + (f", {rest}" if rest else "")))
+    cut = len(given)
+    while cut > 0 and given[cut - 1] in _NAME_PARTICLES:
+        cut -= 1
+    if cut < len(given):
+        moved, rest = given[cut:], given[:cut]
+        fixed_parts = dataclasses.replace(parts, first=rest, von=moved + list(parts.von))
+        findings.append(("R5", lab["lint_r5"], _bib_name(fixed_parts, jr)))
 
     segs = _name_segments(name)
     if len(segs) > 2 and len(
@@ -2935,10 +2953,15 @@ def _name_findings(name):
     if any(w.endswith("-") for w in given):
         findings.append(("R7", lab["lint_r7"], ""))
 
+    fixed = []
     for word in surname_words:
         glued = _GLUED_RE.match(word)
-        if glued:
-            findings.append(("R8", lab["lint_r8"], f"{glued.group(1)} {glued.group(2)}"))
+        fixed.extend([glued.group(1), glued.group(2)] if glued else [word])
+    if fixed != surname_words:
+        suggestion = ", ".join(filter(None, [" ".join(fixed), " ".join(given)]))
+        for word in surname_words:
+            if _GLUED_RE.match(word):
+                findings.append(("R8", lab["lint_r8"], suggestion))
     return findings
 
 
