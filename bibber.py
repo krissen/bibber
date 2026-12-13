@@ -2846,20 +2846,26 @@ def show_popup(title_text, body_text):
 # (Alexander2026apasuffix). Organisationslistan är bibbers egen heuristik, inte
 # en del av någon standard: den är en sluten lista och matchas
 # skiftlägeskänsligt, så att 'HE' träffas men inte personnamnet 'He'.
+# Den är delad i starka ord, som inte är vanliga efternamn och räcker
+# ensamma, och svaga ord, som också är efternamn (Press, Service, Board …)
+# och bara flaggar med en andra signal.
 
-_ORG_WORDS = {
+_ORG_STRONG = {
     "University", "Institute", "Association", "Council", "Committee",
     "Foundation", "Ministry", "Department", "Agency", "Authority",
-    "Corporation", "Division", "Society", "Organization", "Organisation",
-    "College", "School", "Centre", "Center", "Board", "Commission",
-    "Office", "Service", "Services", "Group", "Network", "Press",
-    "Publishing", "Academy", "HE",
+    "Corporation", "Division", "Organization", "Organisation",
+    "Commission",
     "universitet", "Universitet", "universität", "Universität",
     "universiteit", "Universiteit", "högskola", "Högskola", "högskolan",
     "Högskolan", "verket", "Verket", "myndigheten", "Myndigheten",
     "styrelsen", "Styrelsen", "nämnden", "Nämnden", "rådet", "Rådet",
-    "sällskapet", "Sällskapet", "akademien", "Akademien", "institutet",
-    "Institutet",
+    "akademien", "Akademien", "institutet", "Institutet",
+}
+
+_ORG_WEAK = {
+    "Press", "Service", "Services", "Board", "Center", "Centre", "College",
+    "Group", "Office", "School", "Network", "Society", "Academy", "HE",
+    "Publishing", "sällskapet", "Sällskapet",
 }
 
 # Gemena partiklar som hör till efternamnet men kan hamna sist i förnamnsdelen.
@@ -2932,6 +2938,25 @@ def _suffix_shaped(text):
     return bool(re.fullmatch(r"\d+(st|nd|rd|th)", word.casefold()))
 
 
+def _weak_org_signal(name, weak, given, segs):
+    """Andra signal för ett svagt organisationsord (som också är ett efternamn).
+
+    Egen heuristik: ett starkt ord till, ett bindeord (of/for/and/&), en versal
+    akronym på minst två bokstäver (utom HE), eller minst tre ord utan initial.
+    'HE' räknas bara i namn utan komma (Kime2024biblatex320, avsnitt 2.3.3:
+    kommaformen är 'Efternamn, Förnamn')."""
+    toks = _lint_tokens(name)
+    if any(t in _ORG_STRONG for t in toks):
+        return True
+    if any(t in ("of", "for", "and", "&", "\\&") for t in toks):
+        return True
+    if any(re.fullmatch(r"[A-ZÅÄÖ]{2,}", t) and t != "HE" for t in toks):
+        return True
+    if len(toks) >= 3 and not any(re.fullmatch(r"[A-ZÅÄÖ]\.?", w) for w in given):
+        return True
+    return "HE" in weak and not segs[1:]
+
+
 def _name_findings(name):
     """(regel, förklaring, förslag) för ett namn; tom lista utan fynd."""
     if _is_literal_name(name):
@@ -2946,17 +2971,18 @@ def _name_findings(name):
                      for w in safe_latex_to_text(p).split()]
     surname = " ".join(surname_words)
 
-    # R1 kräver en andra signal: flera ord i listan är också vanliga
-    # efternamn (Press, Service, Board …), och 'HE' är en vanlig
-    # initialskrivning (H. E.) utan punkter i exporter.
-    listed = [t for t in _lint_tokens(name) if t in _ORG_WORDS]
+    # R1: starka organisationsord räcker ensamma; svaga ord, som också är
+    # efternamn (Press, Service, Board …), kräver en andra signal.
+    listed = [t for t in _lint_tokens(name) if t in _ORG_STRONG or t in _ORG_WEAK]
     if segs[1:]:
         listed = [t for t in listed if t != "HE"]
     if any(re.fullmatch(r"[A-ZÅÄÖ]\.?", w) for w in given):
         listed = []  # en initial i förnamnsdelen betyder en person
     if segs[1:] and given and surname_words == listed:
         listed = []  # 'Press, William H.': hela efternamnet är ett personnamn
-    if listed:
+    strong = [t for t in listed if t in _ORG_STRONG]
+    weak = [t for t in listed if t in _ORG_WEAK]
+    if strong or (weak and _weak_org_signal(name, weak, given, segs)):
         findings.append(("R1", lab["lint_r1"], "{" + name.strip() + "}"))
 
     if not segs[1:] and re.fullmatch(r"[A-ZÅÄÖ]\.?(-[A-Z]\.?)?", surname):

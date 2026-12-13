@@ -1519,6 +1519,17 @@ cat > "$TMP/lint.bib" <<'EOF'
 @book{L31, author = {Smith, jr., John}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{L32, author = {Smith, 3rd, John}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{L33, author = {Smith, John, Jones}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L34, author = {Robert Service}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L35, author = {William Press}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L36, author = {John Board}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L37, author = {Mary College}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L38, author = {Anna School}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L39, author = {Oxford University Press}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L40, author = {School of Education}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L41, author = {Press Council}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L42, author = {Aalto University}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L43, author = {Högskolan Dalarna}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L44, author = {Research Development and Consultancy Division (RDCD)}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 EOF
 lrun() { "$PY" "$BIBBER" -b "$TMP/lint.bib" --lint "$@" 2>/dev/null; }
 out="$(lrun --lang sv)"
@@ -1533,7 +1544,13 @@ expected="$(printf '%s\n' \
   "L11 [author] \"vanAntwrpen, Jonathan\" R8: hopskriven partikel eller felversaliserat efternamn" \
   "L12 [author] \"Prabhupāda, Swami, A. C. Bhaktivedanta\" R6: fler komman än ett namn har; saknas 'and'?" \
   "L29 [author] \"Smith HE\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Smith HE})" \
-  "L33 [author] \"Smith, John, Jones\" R6: fler komman än ett namn har; saknas 'and'?")"
+  "L33 [author] \"Smith, John, Jones\" R6: fler komman än ett namn har; saknas 'and'?" \
+  "L39 [author] \"Oxford University Press\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Oxford University Press})" \
+  "L40 [author] \"School of Education\" R1: möjligt organisationsnamn; klamra namnet (förslag: {School of Education})" \
+  "L41 [author] \"Press Council\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Press Council})" \
+  "L42 [author] \"Aalto University\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Aalto University})" \
+  "L43 [author] \"Högskolan Dalarna\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Högskolan Dalarna})" \
+  "L44 [author] \"Consultancy Division (RDCD)\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Consultancy Division (RDCD)})")"
 check "lint: en rad per fynd" "$expected" "$out"
 contains "lint: R1 sann träff" 'L1 [author] "Advance HE" R1:' "$out"
 contains "lint: R2 sann träff" 'L6 [author] "Coburn C. E." R2:' "$out"
@@ -1562,6 +1579,11 @@ lacks "lint: School, Mary flaggas inte" "L25 [" "$out"
 lacks "lint: Network, Bob flaggas inte" "L26 [" "$out"
 lacks "lint: Smith, HE flaggas inte" "L27 [" "$out"
 lacks "lint: Li, HE flaggas inte" "L28 [" "$out"
+lacks "lint: Robert Service flaggas inte" "L34 [" "$out"
+lacks "lint: William Press flaggas inte" "L35 [" "$out"
+lacks "lint: John Board flaggas inte" "L36 [" "$out"
+lacks "lint: Mary College flaggas inte" "L37 [" "$out"
+lacks "lint: Anna School flaggas inte" "L38 [" "$out"
 lacks "lint: ingen referensutskrift i lintläget" "(2020)." "$out"
 "$PY" "$BIBBER" -b "$TMP/lint.bib" --lint >/dev/null 2>&1
 check "lint: exitkod 1 vid fynd" "1" "$?"
@@ -1604,6 +1626,14 @@ cases = [
     (r"Advance HE", "R1", None),
     (r"{Advance HE}", None, None),
     (r"vanAntwrpen, Jonathan", "R8", None),
+    (r"Robert Service", "R1", None),
+    (r"William Press", "R1", None),
+    (r"John Board", "R1", None),
+    (r"Mary College", "R1", None),
+    (r"Anna School", "R1", None),
+    (r"Oxford University Press", "R1", None),
+    (r"School of Education", "R1", None),
+    (r"Press Council", "R1", None),
 ]
 for name, rule, keep in cases:
     findings = m._name_findings(name)
@@ -1635,6 +1665,14 @@ Research \& Development Council | {Research \& Development Council} | literal=Tr
 Advance HE | {Advance HE} | literal=True | behåller=- | ren=True
 {Advance HE} | inget förslag | fynd=[]
 vanAntwrpen, Jonathan | inget förslag | fynd=['R8']
+Robert Service | inget förslag | fynd=[]
+William Press | inget förslag | fynd=[]
+John Board | inget förslag | fynd=[]
+Mary College | inget förslag | fynd=[]
+Anna School | inget förslag | fynd=[]
+Oxford University Press | {Oxford University Press} | literal=True | behåller=- | ren=True
+School of Education | {School of Education} | literal=True | behåller=- | ren=True
+Press Council | {Press Council} | literal=True | behåller=- | ren=True
 EOF
 )"
 check "lint: förslagen är råa, giltiga och lintrena" "$expected" "$out"
