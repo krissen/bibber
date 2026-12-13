@@ -3002,9 +3002,9 @@ def _name_findings(name):
             parts, first=first_raw[:cut], von=first_raw[cut:] + list(parts.von))
         findings.append(("R5", lab["lint_r5"], _bib_name(fixed_parts, jr)))
 
-    # Två komman är BibTeX:s jr-form när mittdelen ser ut som ett suffix;
-    # tre komman eller fler är alltid fel.
-    if len(segs) >= 4 or (len(segs) == 3 and not _suffix_shaped(segs[1])):
+    # Två komman är BibTeX:s jr-form när någon av de två delarna efter
+    # första kommat ser ut som ett suffix; tre komman eller fler är alltid fel.
+    if len(segs) >= 4 or (len(segs) == 3 and not any(_suffix_shaped(s) for s in segs[1:])):
         findings.append(("R6", lab["lint_r6"], ""))
 
     if any(w.endswith("-") for w in given):

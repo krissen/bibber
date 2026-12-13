@@ -1539,7 +1539,6 @@ expected="$(printf '%s\n' \
   "L7 [author] \"Brömssen, Kerstin von\" R5: partikel sist i förnamnsdelen (förslag: von Brömssen, Kerstin)" \
   "L8 [author] \"Govinda, R., Singh, Abhimanyu\" R6: fler komman än ett namn har; saknas 'and'?" \
   "L9 [author] \"Harrell, Frank E, Jr.\" R3: suffix räddat från fel position (informationsrad) (förslag: Harrell, Jr., Frank E)" \
-  "L9 [author] \"Harrell, Frank E, Jr.\" R6: fler komman än ett namn har; saknas 'and'?" \
   "L10 [author] \"xu, Shi-\" R7: förnamnet slutar med bindestreck" \
   "L11 [author] \"vanAntwrpen, Jonathan\" R8: hopskriven partikel eller felversaliserat efternamn" \
   "L12 [author] \"Prabhupāda, Swami, A. C. Bhaktivedanta\" R6: fler komman än ett namn har; saknas 'and'?" \
@@ -1588,10 +1587,17 @@ lacks "lint: ingen referensutskrift i lintläget" "(2020)." "$out"
 "$PY" "$BIBBER" -b "$TMP/lint.bib" --lint >/dev/null 2>&1
 check "lint: exitkod 1 vid fynd" "1" "$?"
 cat > "$TMP/lint_info.bib" <<'EOF'
-@book{I1, author = {Woods Jr., Robert H.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{I1, author = {Harrell, Frank E, Jr.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{I2, author = {King, Martin Luther, Jr.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{I3, author = {Press, William H., Jr.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 EOF
-"$PY" "$BIBBER" -b "$TMP/lint_info.bib" --lint >/dev/null 2>&1
+"$PY" "$BIBBER" -b "$TMP/lint_info.bib" --lint >"$TMP/o" 2>/dev/null
 check "lint: R3 räknas inte i exitkoden" "0" "$?"
+out_info="$(cat "$TMP/o")"
+lacks "lint: R6 flaggar inte Harrell, Frank E, Jr." 'I1 [author] "Harrell, Frank E, Jr." R6:' "$out_info"
+lacks "lint: R6 flaggar inte King, Martin Luther, Jr." 'I2 [author] "King, Martin Luther, Jr." R6:' "$out_info"
+lacks "lint: R6 flaggar inte Press, William H., Jr." 'I3 [author] "Press, William H., Jr." R6:' "$out_info"
+contains "lint: R3 flaggar King, Martin Luther, Jr." 'I2 [author] "King, Martin Luther, Jr." R3:' "$out_info"
 "$PY" "$BIBBER" -b "$TMP/saknas.bib" --lint >/dev/null 2>&1
 check "lint: exitkod 2 när filen saknas" "2" "$?"
 : > "$TMP/tom.bib"
