@@ -1023,5 +1023,73 @@ check "versala fältnamn: dubblett, det första vinner" \
 check "versala fältnamn: ett tomt första värde skuggar inte" \
     "Late, L. (2019). *Boken*. F." "$(urun --lang en -k UppTom)"
 
+# --- Årssuffix: samma författare och år i ett -k-anrop ger a, b, … (#27;
+# PurdueOWLndapa7authors s. 5; LUB2026apa7anotherlanguage: Ljungberg (2002a)).
+# Mer specifikt datum sist, sedan titel alfabetiskt; utskriftsordningen är
+# anroparens. Ensam nyckel, olika år och olika författare ger inget suffix.
+cat > "$TMP/suffix.bib" <<'EOF'
+@misc{TeiB, author = {{TEI Consortium}}, title = {Guidelines, chapter 22}, year = {2026}, publisher = {TEI}}
+@misc{TeiA, author = {{TEI Consortium}}, title = {Guidelines, chapter 12}, year = {2026}, publisher = {TEI}}
+@misc{TeiOld, author = {{TEI Consortium}}, title = {Guidelines, chapter 1}, year = {2025}, publisher = {TEI}}
+@article{BerB, author = {Berndt, Thomas J.}, title = {Friendship and three A's}, journal = {J}, year = {2004}}
+@article{BerA, author = {Berndt, Thomas J.}, title = {Children's friendships}, journal = {J}, year = {2004}}
+@article{AnnanA, author = {Annan, Anna}, title = {Annat verk}, journal = {J}, year = {2004}}
+@article{DatB, author = {Dat, Dan}, title = {Alfa}, journal = {J}, year = {2010}, date = {2010-05-02}}
+@article{DatA, author = {Dat, Dan}, title = {Omega}, journal = {J}, year = {2010}, date = {2010-03-01}}
+@article{DatC, author = {Dat, Dan}, title = {Zeta}, journal = {J}, year = {2010}}
+@article{NdA, author = {Nd, Nina}, title = {Ett}, journal = {J}}
+@article{NdB, author = {Nd, Nina}, title = {Två}, journal = {J}}
+@article{EdA, editor = {Ed, Eva}, title = {Redigerad}, journal = {J}, year = {2001}}
+@article{EdB, author = {Ed, Eva}, title = {Skriven}, journal = {J}, year = {2001}}
+EOF
+srun() { "$PY" "$BIBBER" -b "$TMP/suffix.bib" "$@" 2>/dev/null; }
+check "årssuffix: organisation, bokstav efter titelordning (kapitel 12 före 22)" \
+"TEI Consortium. (2026a). *Guidelines, chapter 12*. TEI.
+
+TEI Consortium. (2026b). *Guidelines, chapter 22*. TEI." "$(srun --lang en -k TeiA TeiB)"
+check "årssuffix: utskriftsordningen följer anroparen, bokstaven APA-ordningen" \
+"TEI Consortium. (2026b). *Guidelines, chapter 22*. TEI.
+
+TEI Consortium. (2026a). *Guidelines, chapter 12*. TEI." "$(srun --lang en -k TeiB TeiA)"
+check "årssuffix: personförfattare" \
+"Berndt, T. J. (2004b). Friendship and three A's. *J*.
+
+Berndt, T. J. (2004a). Children's friendships. *J*." "$(srun --lang en -k BerB BerA)"
+check "årssuffix: svenska" \
+"Berndt, T. J. (2004b). Friendship and three A's. *J*.
+
+Berndt, T. J. (2004a). Children's friendships. *J*." "$(srun --lang sv -k BerB BerA)"
+check "årssuffix: --keys-fil" \
+"Berndt, T. J. (2004a). Children's friendships. *J*.
+
+Berndt, T. J. (2004b). Friendship and three A's. *J*." "$(printf 'BerA\nBerB\n' | srun --lang en --keys -)"
+check "årssuffix: samma år, olika författare får inget" \
+"Annan, A. (2004). Annat verk. *J*.
+
+Berndt, T. J. (2004a). Children's friendships. *J*." "$(srun --lang en -k AnnanA BerA BerB | head -3)"
+check "årssuffix: ensam nyckel får inget" \
+"TEI Consortium. (2026). *Guidelines, chapter 22*. TEI." "$(srun --lang en -k TeiB)"
+check "årssuffix: olika år får inget" \
+"TEI Consortium. (2025). *Guidelines, chapter 1*. TEI." "$(srun --lang en -k TeiOld TeiA | head -1)"
+check "årssuffix: samma nyckel två gånger räknas en gång" \
+"TEI Consortium. (2026). *Guidelines, chapter 22*. TEI.
+
+TEI Consortium. (2026). *Guidelines, chapter 22*. TEI." "$(srun --lang en -k TeiB TeiB)"
+check "årssuffix: bara år först, sedan datum kronologiskt" \
+"Dat, D. (2010c). Alfa. *J*.
+
+Dat, D. (2010b). Omega. *J*.
+
+Dat, D. (2010a). Zeta. *J*." "$(srun --lang en -k DatB DatA DatC)"
+check "årssuffix: n.d. får inget suffix (regeln står inte i guiderna)" \
+"Nd, N. (n.d.). Ett. *J*.
+
+Nd, N. (n.d.). Två. *J*." "$(srun --lang en -k NdA NdB)"
+check "årssuffix: redaktör och författare är olika grupper" \
+"Ed, E. (Ed.). (2001). Redigerad. *J*.
+
+Ed, E. (2001). Skriven. *J*." "$(srun --lang en -k EdA EdB)"
+check "årssuffix: bib-utdata oförändrat" "0" "$(srun -f bib -k TeiA TeiB | grep -c '2026[ab]')"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
