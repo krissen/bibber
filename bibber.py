@@ -11,6 +11,7 @@ import sys
 import time
 
 import bibtexparser
+from bibtexparser.middlewares.names import parse_single_name_into_parts
 from fuzzywuzzy import fuzz
 from pylatexenc.latex2text import LatexNodes2Text
 
@@ -906,30 +907,47 @@ def _unless_author(value, raw_author):
     return value
 
 
+def _initials(given):
+    """Initialer för förnamnsorden: 'Jane Mary' → 'J. M.', 'Hans-Günter' → 'H.-G.'."""
+    out = []
+    for word in given:
+        text = safe_latex_to_text(word).strip()
+        # Bindestreckat förnamn: Hans-Günter → H.-G.
+        sub = [g for g in text.split("-") if g]
+        out.append("-".join(f"{g[0].upper()}." for g in sub))
+    return " ".join(i for i in out if i)
+
+
 def _person_list(raw, given_first=False):
     """BibTeX-namnlista → APA-namn. Över 20 namn: 19, '...', sista.
-    Ett helt klamrat namn är kollektivt och skrivs ut oförändrat."""
+
+    Namnen delas enligt BibTeX:s namnregler (Patashnik, BibTeXing; Lamport,
+    LaTeX: A Document Preparation System): utan komma är sista ordet
+    efternamnet och ord med liten begynnelsebokstav före det ('von', 'van
+    der', 'de') hör till efternamnet; med komma är det 'Efternamn, Förnamn'
+    eller 'Efternamn, Jr, Förnamn'. Ett helt klamrat namn är kollektivt och
+    skrivs ut oförändrat."""
     names = []
     for name in _split_names(raw):
-        a = safe_latex_to_text(name).strip()
         if _is_literal_name(name):
-            names.append(a)
+            names.append(safe_latex_to_text(name).strip())
             continue
-        parts = a.split(",")
-        if len(parts) == 2:
-            ln = parts[0].strip()
-            initials = []
-            for given in parts[1].split():
-                # Bindestreckat förnamn: Hans-Günter → H.-G.
-                sub = [g for g in given.split("-") if g]
-                initials.append("-".join(f"{g[0].upper()}." for g in sub))
-            init_str = " ".join(i for i in initials if i)
-            if init_str:
-                names.append(f"{init_str} {ln}" if given_first else f"{ln}, {init_str}")
-            else:
-                names.append(ln)
+        parts = parse_single_name_into_parts(name, strict=False)
+        if parts.jr:
+            # Ingen APA-guide i biblioteket visar hur ett suffix (Jr) skrivs
+            # ut; namnet lämnas som det skrevs tills en källa finns.
+            names.append(safe_latex_to_text(name).strip())
+            continue
+        last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+        initials = _initials(parts.first)
+        if not last:
+            names.append(safe_latex_to_text(name).strip())
+        elif given_first:
+            names.append(f"{initials} {last}".strip())
+        elif initials:
+            names.append(f"{last}, {initials}")
         else:
-            names.append(a)
+            names.append(last)
     if len(names) > 20:
         names = names[:19] + ["..."] + [names[-1]]
     return names
