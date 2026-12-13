@@ -971,14 +971,16 @@ def _format_suffix(jr):
 def _initials(given):
     """Initialer för förnamnsorden: 'Jane Mary' → 'J. M.', 'Hans-Günter' → 'H.-G.'.
 
-    Ett klamrat förnamn är ett element men kan bära flera ord: 'Doe, {Jane
-    Mary}' ska ge 'J. M.', inte 'J.'."""
+    Versaliseringen behålls från datan: författarens egen versalisering ska
+    bevaras (APA2025elementslist, 'hooks, b.'), och bibber kan inte skilja
+    författarens val från ett fel i datan. Ett klamrat förnamn är ett element
+    men kan bära flera ord: 'Doe, {Jane Mary}' ska ge 'J. M.', inte 'J.'."""
     out = []
     for word in given:
         for token in safe_latex_to_text(word).split():
             # Bindestreckat förnamn: Hans-Günter → H.-G.
             sub = [g for g in token.split("-") if g]
-            out.append("-".join(f"{g[0].upper()}." for g in sub))
+            out.append("-".join(f"{g[0]}." for g in sub))
     return " ".join(i for i in out if i)
 
 
@@ -1784,7 +1786,7 @@ def parse_authors_for_compact(entry,semicolon=True):
         last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
         given = safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
         if last and given:
-            base = f"{last} {given[0].upper()}"
+            base = f"{last} {given[0]}"
         else:
             base = last or safe_latex_to_text(name).strip()
         out.append(f"{base}, {suffix}" if suffix and last else base)

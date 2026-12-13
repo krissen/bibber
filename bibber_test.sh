@@ -689,9 +689,10 @@ print(m.parse_authors_for_compact({"author": "Doe, Jane and others"}))
 print(m.parse_authors_for_compact({"author": "Doe, Jr, Jane"}))
 print(m.parse_authors_for_compact({"author": "Jane Doe, Jr"}))
 print(m.parse_authors_for_compact({"author": "Doe, III, Jane"}))
+print(m.parse_authors_for_compact({"author": "bell hooks"}))
 PY
 )"
-check "kortform" "$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']" "Doe J; van Beethoven L" "Doe J et al." "Doe J, Jr." "Doe J, Jr." "Doe J, III")" "$out"
+check "kortform" "$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']" "Doe J; van Beethoven L" "Doe J et al." "Doe J, Jr." "Doe J, Jr." "Doe J, III" "hooks b")" "$out"
 
 # --- @article med crossref till @periodical: tidskriftsnamn, bara vitlistade fält
 cat > "$TMP/period.bib" <<'EOF2'
@@ -1230,6 +1231,10 @@ cat > "$TMP/firstlast.bib" <<'EOF'
 @book{FA14, author = {Doe, III, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FA15, author = {Doe, Sr, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FA16, author = {Doe, Jr., Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH1, author = {bell hooks}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH2, author = {hooks, bell}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH3, author = {Hooks, Bell}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH4, author = {van der Waal, P. N.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE1, editor = {Jane Doe}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE2, editor = {Doe, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE3, editor = {Ludwig van Beethoven}, title = {Bok}, publisher = {Förlag}, year = {2020}}
@@ -1301,6 +1306,13 @@ check "namnformer: författare: Förnamn Efternamn, Jr (en)" "Doe, J., Jr. (2020
 check "namnformer: författare: Efternamn, III, Förnamn" "Doe, J., III. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA14)"
 check "namnformer: författare: Efternamn, Sr, Förnamn" "Doe, J., Sr. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA15)"
 check "namnformer: författare: Efternamn, Jr., Förnamn (punkt i datan)" "Doe, J., Jr. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA16)"
+# Initialen behåller datans versalisering (APA2025elementslist: författarens
+# egen versalisering behålls, 'hooks, b.'); bibber kan inte skilja den från
+# ett fel i datan.
+check "namnformer: författare: bell hooks" "hooks, b. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH1)"
+check "namnformer: författare: hooks, bell" "hooks, b. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH2)"
+check "namnformer: författare: Hooks, Bell" "Hooks, B. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH3)"
+check "namnformer: författare: van der Waal, P. N." "van der Waal, P. N. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH4)"
 
 # Roll: redaktör
 check "namnformer: redaktör: Förnamn Efternamn" "Doe, J. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE1)"
