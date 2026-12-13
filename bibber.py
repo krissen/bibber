@@ -2,6 +2,7 @@
 import argparse
 import collections
 import collections.abc
+import dataclasses
 import hashlib
 import json
 import os
@@ -924,12 +925,12 @@ def _unless_author(value, raw_author):
 
 
 _SUFFIX_ROMAN = re.compile(r"^[IVX]+$")
+_SUFFIX_WORDS = ("jr", "sr", "ii", "iii", "iv")
 
 
 def _is_suffix_word(text):
-    """Sant för ett namnsuffix: Jr, Sr eller en romersk siffra (II, III, IV)."""
-    word = text.strip().rstrip(".").strip()
-    return word.casefold() in ("jr", "sr") or bool(_SUFFIX_ROMAN.match(word))
+    """Sant för ett namnsuffix ur den slutna listan: Jr, Sr, II, III, IV."""
+    return text.strip().rstrip(".").strip().casefold() in _SUFFIX_WORDS
 
 
 def _parse_name(name):
@@ -938,16 +939,35 @@ def _parse_name(name):
 
     Reglerna lägger allt efter första kommat i förnamnsdelen när suffixet
     skrivs sist ('Jane Doe, Jr' → förnamn 'Jr'), så ett avslutande kommalett
-    suffix flyttas tillbaka till suffixdelen."""
+    suffix flyttas tillbaka till suffixdelen. Positionsräddningen är en
+    tolkning av felskriven data, inte en BibTeX-regel: bara den slutna listan
+    (Jr, Sr, II, III, IV) flyttas, från de positioner där BibTeX läser
+    suffixet som förnamn eller efternamn."""
     parts = parse_single_name_into_parts(name, strict=False)
+    first = list(parts.first)
+    last = list(parts.last)
     jr = list(parts.jr)
+
+    def is_suffix(word):
+        return _is_suffix_word(safe_latex_to_text(word))
+
     if not jr:
         head, sep, tail = name.rpartition(",")
-        if sep and head.strip() and _is_suffix_word(safe_latex_to_text(tail)):
+        if sep and head.strip() and is_suffix(tail):
             sub = parse_single_name_into_parts(head, strict=False)
             if sub.last:
                 parts, jr = sub, [tail.strip()]
-    return parts, jr
+                first, last = list(sub.first), list(sub.last)
+    # 'Harrell, Frank E, Jr.': BibTeX läste förnamnet som jr och suffixet som förnamn
+    if jr and first and is_suffix(first[-1]) and not any(is_suffix(w) for w in jr):
+        first, jr = jr, [first[-1]]
+    # 'Edwards, D. Brent Jr.': suffixet sist i förnamnsdelen
+    if not jr and first and is_suffix(first[-1]):
+        jr = [first.pop()]
+    # 'Woods Jr., Robert H.': suffixet sist i efternamnsdelen
+    if not jr and last and is_suffix(last[-1]):
+        jr = [last.pop()]
+    return dataclasses.replace(parts, first=first, last=last), jr
 
 
 def _format_suffix(jr):

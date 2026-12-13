@@ -1373,5 +1373,72 @@ check "namnformer: redaktör: två personer + others (sv)" "Doe, J., Roe, R. et 
 check "namnformer: redaktör: två personer + others (en)" "Doe, J., Roe, R. et al. (Eds.). (2020). *Bok*. Förlag." "$(flrun --lang en -k FEO2)"
 check "namnformer: årssuffix: Doe, Jane and others grupperas inte med Doe, Jane" "(2020) (2020) " "$(fgrp SO1 SO2)"
 
+# --- Suffix utanför BibTeX-positionen (#34). När suffixet skrivs sist läser
+# BibTeX det som förnamn eller efternamn (Kime2024biblatex320, avsnitt
+# 2.3.3); den slutna listan (Jr, Sr, II, III, IV) flyttas tillbaka till
+# suffixdelen. Det är en tolkning av felskriven data, inte en BibTeX-regel.
+# Formen är APA:s (Alexander2026apasuffix).
+cat > "$TMP/suffixpos.bib" <<'EOF'
+@book{SP1, author = {Harrell, Frank E, Jr.}, title = {Alfa}, publisher = {Förlag}, year = {2020}}
+@book{SP2, author = {Bennett, Frank G., Jr.}, title = {Beta}, publisher = {Förlag}, year = {2020}}
+@book{SP3, author = {Edwards, D. Brent Jr.}, title = {Gamma}, publisher = {Förlag}, year = {2020}}
+@book{SP4, author = {Clanton, Dan W. Jr.}, title = {Delta}, publisher = {Förlag}, year = {2020}}
+@book{SP5, author = {Woods Jr., Robert H.}, title = {Epsilon}, publisher = {Förlag}, year = {2020}}
+@book{SP6, author = {Durham, Jr., W. Cole}, title = {Zeta}, publisher = {Förlag}, year = {2020}}
+@book{SP7, author = {Witte, Jr, John}, title = {Eta}, publisher = {Förlag}, year = {2020}}
+@book{SE1, editor = {Harrell, Frank E, Jr.}, title = {Alfa}, publisher = {Förlag}, year = {2020}}
+@book{SE2, editor = {Bennett, Frank G., Jr.}, title = {Beta}, publisher = {Förlag}, year = {2020}}
+@book{SE3, editor = {Edwards, D. Brent Jr.}, title = {Gamma}, publisher = {Förlag}, year = {2020}}
+@book{SE4, editor = {Clanton, Dan W. Jr.}, title = {Delta}, publisher = {Förlag}, year = {2020}}
+@book{SE5, editor = {Woods Jr., Robert H.}, title = {Epsilon}, publisher = {Förlag}, year = {2020}}
+@book{SE6, editor = {Durham, Jr., W. Cole}, title = {Zeta}, publisher = {Förlag}, year = {2020}}
+@book{SE7, editor = {Witte, Jr, John}, title = {Eta}, publisher = {Förlag}, year = {2020}}
+@article{SX1, author = {Harrell, Frank E, Jr.}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{SX2, author = {Harrell, Jr, Frank E}, title = {Beta}, journal = {J}, year = {2020}}
+@article{SX3, author = {Woods Jr., Robert H.}, title = {Gamma}, journal = {J}, year = {2020}}
+@article{SX4, author = {Woods, Robert H.}, title = {Delta}, journal = {J}, year = {2020}}
+@article{SX5, author = {Bennett, Frank G., Jr.}, title = {Epsilon}, journal = {J}, year = {2020}}
+@article{SX6, author = {Bennett, Jr, Frank G.}, title = {Zeta}, journal = {J}, year = {2020}}
+EOF
+sprun() { "$PY" "$BIBBER" -b "$TMP/suffixpos.bib" "$@" 2>/dev/null; }
+spgrp() { sprun --lang en -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
+
+# Roll: författare
+check "suffixposition: Efternamn, Förnamn, Jr. (tredje kommadel)" "Harrell, F. E., Jr. (2020). *Alfa*. Förlag." "$(sprun --lang sv -k SP1)"
+check "suffixposition: Efternamn, Förnamn., Jr." "Bennett, F. G., Jr. (2020). *Beta*. Förlag." "$(sprun --lang sv -k SP2)"
+check "suffixposition: suffix sist i förnamnsdelen" "Edwards, D. B., Jr. (2020). *Gamma*. Förlag." "$(sprun --lang sv -k SP3)"
+check "suffixposition: suffix sist i förnamnsdelen (flera förnamn)" "Clanton, D. W., Jr. (2020). *Delta*. Förlag." "$(sprun --lang sv -k SP4)"
+check "suffixposition: suffix sist i efternamnsdelen" "Woods, R. H., Jr. (2020). *Epsilon*. Förlag." "$(sprun --lang sv -k SP5)"
+check "suffixposition: BibTeX-formen Durham, Jr., Förnamn" "Durham, W. C., Jr. (2020). *Zeta*. Förlag." "$(sprun --lang sv -k SP6)"
+check "suffixposition: BibTeX-formen Witte, Jr, Förnamn" "Witte, J., Jr. (2020). *Eta*. Förlag." "$(sprun --lang sv -k SP7)"
+
+# Roll: redaktör
+check "suffixposition: redaktör: tredje kommadel" "Harrell, F. E., Jr. (Red.). (2020). *Alfa*. Förlag." "$(sprun --lang sv -k SE1)"
+check "suffixposition: redaktör: Efternamn, Förnamn., Jr." "Bennett, F. G., Jr. (Red.). (2020). *Beta*. Förlag." "$(sprun --lang sv -k SE2)"
+check "suffixposition: redaktör: suffix sist i förnamnsdelen" "Edwards, D. B., Jr. (Red.). (2020). *Gamma*. Förlag." "$(sprun --lang sv -k SE3)"
+check "suffixposition: redaktör: suffix sist i förnamnsdelen (flera förnamn)" "Clanton, D. W., Jr. (Red.). (2020). *Delta*. Förlag." "$(sprun --lang sv -k SE4)"
+check "suffixposition: redaktör: suffix sist i efternamnsdelen" "Woods, R. H., Jr. (Red.). (2020). *Epsilon*. Förlag." "$(sprun --lang sv -k SE5)"
+check "suffixposition: redaktör: BibTeX-formen Durham, Jr., Förnamn" "Durham, W. C., Jr. (Red.). (2020). *Zeta*. Förlag." "$(sprun --lang sv -k SE6)"
+check "suffixposition: redaktör: BibTeX-formen Witte, Jr, Förnamn" "Witte, J., Jr. (Red.). (2020). *Eta*. Förlag." "$(sprun --lang sv -k SE7)"
+
+# Årssuffixets gruppering: samma författarled efter räddningen grupperas
+check "suffixposition: årssuffix: tredje kommadel och BibTeX-formen grupperas" "(2020a) (2020b) " "$(spgrp SX1 SX2)"
+check "suffixposition: årssuffix: Woods Jr. och Woods grupperas inte" "(2020) (2020) " "$(spgrp SX3 SX4)"
+check "suffixposition: årssuffix: Bennett, Frank G., Jr. och Bennett, Jr, Frank G. grupperas" "(2020a) (2020b) " "$(spgrp SX5 SX6)"
+
+# Kortformen följer samma positionsräddning
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+for name in ["Harrell, Frank E, Jr.", "Bennett, Frank G., Jr.", "Edwards, D. Brent Jr.",
+             "Clanton, Dan W. Jr.", "Woods Jr., Robert H.", "Durham, Jr., W. Cole", "Witte, Jr, John"]:
+    print(m.parse_authors_for_compact({"author": name}))
+PY
+)"
+check "suffixposition: kortformen" "$(printf '%s\n' "Harrell F, Jr." "Bennett F, Jr." "Edwards D, Jr." "Clanton D, Jr." "Woods R, Jr." "Durham W, Jr." "Witte J, Jr.")" "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
