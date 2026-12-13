@@ -1502,6 +1502,19 @@ cat > "$TMP/lint.bib" <<'EOF'
 @book{L14, author = {Durham, Jr., W. Cole}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{L15, author = {Doe, Jean-Luc}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{L16, author = {d'Epremesnil, Diane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L17, author = {Press, William H.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L18, author = {William H. Press}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L19, author = {Service, Robert}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L20, author = {Board, Charles}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L21, author = {Center, David}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L22, author = {College, Peter}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L23, author = {Group, Anna}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L24, author = {Office, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L25, author = {School, Mary}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L26, author = {Network, Bob}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L27, author = {Smith, HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L28, author = {Li, HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L29, author = {Smith HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 EOF
 lrun() { "$PY" "$BIBBER" -b "$TMP/lint.bib" --lint "$@" 2>/dev/null; }
 out="$(lrun --lang sv)"
@@ -1513,7 +1526,8 @@ expected="$(printf '%s\n' \
   "L9 [author] \"Harrell, Frank E, Jr.\" R3: suffix räddat från fel position (informationsrad) (förslag: Harrell, Jr., Frank E)" \
   "L10 [author] \"xu, Shi-\" R7: förnamnet slutar med bindestreck" \
   "L11 [author] \"vanAntwrpen, Jonathan\" R8: hopskriven partikel eller felversaliserat efternamn" \
-  "L12 [author] \"Prabhupāda, Swami, A. C. Bhaktivedanta\" R6: fler komman än ett namn har; saknas 'and'?")"
+  "L12 [author] \"Prabhupāda, Swami, A. C. Bhaktivedanta\" R6: fler komman än ett namn har; saknas 'and'?" \
+  "L29 [author] \"Smith HE\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Smith HE})")"
 check "lint: en rad per fynd" "$expected" "$out"
 contains "lint: R1 sann träff" 'L1 [author] "Advance HE" R1:' "$out"
 contains "lint: R2 sann träff" 'L6 [author] "Coburn C. E." R2:' "$out"
@@ -1522,19 +1536,31 @@ contains "lint: R5 sann träff" 'L7 [author] "Brömssen, Kerstin von" R5:' "$out
 contains "lint: R6 sann träff" 'L8 [author] "Govinda, R., Singh, Abhimanyu" R6:' "$out"
 contains "lint: R7 sann träff" 'L10 [author] "xu, Shi-" R7:' "$out"
 contains "lint: R8 sann träff" 'L11 [author] "vanAntwrpen, Jonathan" R8:' "$out"
-lacks "lint: He, Ming Fang flaggas inte" "L2" "$out"
-lacks "lint: van der Waal flaggas inte" "L3" "$out"
-lacks "lint: Cook, Di flaggas inte" "L4" "$out"
-lacks "lint: klamrat gruppnamn flaggas inte" "L5" "$out"
-lacks "lint: Doe, John I flaggas inte" "L13" "$out"
-lacks "lint: Durham, Jr., W. Cole flaggas inte" "L14" "$out"
-lacks "lint: Doe, Jean-Luc flaggas inte" "L15" "$out"
-lacks "lint: d'Epremesnil flaggas inte" "L16" "$out"
+lacks "lint: He, Ming Fang flaggas inte" "L2 [" "$out"
+lacks "lint: van der Waal flaggas inte" "L3 [" "$out"
+lacks "lint: Cook, Di flaggas inte" "L4 [" "$out"
+lacks "lint: klamrat gruppnamn flaggas inte" "L5 [" "$out"
+lacks "lint: Doe, John I flaggas inte" "L13 [" "$out"
+lacks "lint: Durham, Jr., W. Cole flaggas inte" "L14 [" "$out"
+lacks "lint: Doe, Jean-Luc flaggas inte" "L15 [" "$out"
+lacks "lint: d'Epremesnil flaggas inte" "L16 [" "$out"
+lacks "lint: Press, William H. flaggas inte" "L17 [" "$out"
+lacks "lint: William H. Press flaggas inte" "L18 [" "$out"
+lacks "lint: Service, Robert flaggas inte" "L19 [" "$out"
+lacks "lint: Board, Charles flaggas inte" "L20 [" "$out"
+lacks "lint: Center, David flaggas inte" "L21 [" "$out"
+lacks "lint: College, Peter flaggas inte" "L22 [" "$out"
+lacks "lint: Group, Anna flaggas inte" "L23 [" "$out"
+lacks "lint: Office, Jane flaggas inte" "L24 [" "$out"
+lacks "lint: School, Mary flaggas inte" "L25 [" "$out"
+lacks "lint: Network, Bob flaggas inte" "L26 [" "$out"
+lacks "lint: Smith, HE flaggas inte" "L27 [" "$out"
+lacks "lint: Li, HE flaggas inte" "L28 [" "$out"
 lacks "lint: ingen referensutskrift i lintläget" "(2020)." "$out"
 "$PY" "$BIBBER" -b "$TMP/lint.bib" --lint >/dev/null 2>&1
 check "lint: exitkod 1 vid fynd" "1" "$?"
 cat > "$TMP/lint_info.bib" <<'EOF'
-@book{I1, author = {Harrell, Frank E, Jr.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{I1, author = {Woods Jr., Robert H.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 EOF
 "$PY" "$BIBBER" -b "$TMP/lint_info.bib" --lint >/dev/null 2>&1
 check "lint: R3 räknas inte i exitkoden" "0" "$?"

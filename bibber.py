@@ -2930,14 +2930,26 @@ def _name_findings(name):
     lab = _labels()
     parts, jr = _parse_name(name)
     findings = []
-
-    if any(t in _ORG_WORDS for t in _lint_tokens(name)):
-        findings.append(("R1", lab["lint_r1"], "{" + name.strip() + "}"))
-
+    segs = _name_segments(name)
+    given = [w for p in parts.first for w in safe_latex_to_text(p).split()]
     surname_words = [w for p in parts.von + parts.last
                      for w in safe_latex_to_text(p).split()]
     surname = " ".join(surname_words)
-    if not _name_segments(name)[1:] and re.fullmatch(r"[A-ZÅÄÖ]\.?(-[A-Z]\.?)?", surname):
+
+    # R1 kräver en andra signal: flera ord i listan är också vanliga
+    # efternamn (Press, Service, Board …), och 'HE' är en vanlig
+    # initialskrivning (H. E.) utan punkter i exporter.
+    listed = [t for t in _lint_tokens(name) if t in _ORG_WORDS]
+    if segs[1:]:
+        listed = [t for t in listed if t != "HE"]
+    if any(re.fullmatch(r"[A-ZÅÄÖ]\.?", w) for w in given):
+        listed = []  # en initial i förnamnsdelen betyder en person
+    if segs[1:] and given and surname_words == listed:
+        listed = []  # 'Press, William H.': hela efternamnet är ett personnamn
+    if listed:
+        findings.append(("R1", lab["lint_r1"], "{" + name.strip() + "}"))
+
+    if not segs[1:] and re.fullmatch(r"[A-ZÅÄÖ]\.?(-[A-Z]\.?)?", surname):
         findings.append(("R2", lab["lint_r2"], ""))
 
     raw = parse_single_name_into_parts(name, strict=False)
@@ -2945,7 +2957,6 @@ def _name_findings(name):
             list(jr), list(parts.first), list(parts.last)):
         findings.append(("R3", lab["lint_r3"], _bib_name(parts, jr)))
 
-    given = [w for p in parts.first for w in safe_latex_to_text(p).split()]
     first_raw = list(parts.first)
     cut = len(first_raw)
     while cut > 0 and _particle_chunk(first_raw[cut - 1]):
@@ -2955,7 +2966,6 @@ def _name_findings(name):
             parts, first=first_raw[:cut], von=first_raw[cut:] + list(parts.von))
         findings.append(("R5", lab["lint_r5"], _bib_name(fixed_parts, jr)))
 
-    segs = _name_segments(name)
     if len(segs) > 2 and len(
             [s for s in segs[1:] if not _is_suffix_word(safe_latex_to_text(s))]) > 1:
         findings.append(("R6", lab["lint_r6"], ""))
