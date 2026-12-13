@@ -2,6 +2,7 @@
 import argparse
 import collections
 import collections.abc
+import dataclasses
 import hashlib
 import json
 import os
@@ -923,17 +924,91 @@ def _unless_author(value, raw_author):
     return value
 
 
+_SUFFIX_ROMAN = re.compile(r"^[IVX]+$")
+_SUFFIX_WORDS = ("Jr", "Jr.", "Sr", "Sr.", "II", "III", "IV")
+
+
+def _is_suffix_word(text):
+    """Sant för ett namnsuffix i kanonisk form: Jr, Jr., Sr, Sr., II, III, IV.
+
+    Skiftlägeskänsligt: 'Ii' är ett japanskt efternamn, inte romerska siffran II."""
+    return text.strip() in _SUFFIX_WORDS
+
+
+def _parse_name(name):
+    """Namn → (delar, suffix) enligt BibTeX:s namnregler (Kime2024biblatex320,
+    avsnitt 2.3.3).
+
+    Reglerna lägger allt efter första kommat i förnamnsdelen när suffixet
+    skrivs sist ('Jane Doe, Jr' → förnamn 'Jr'), så ett avslutande kommalett
+    suffix flyttas tillbaka till suffixdelen. Positionsräddningen är en
+    tolkning av felskriven data, inte en BibTeX-regel: bara den slutna listan
+    flyttas, och aldrig ett ord som är ensamt i sin del."""
+    parts = parse_single_name_into_parts(name, strict=False)
+    first = list(parts.first)
+    last = list(parts.last)
+    jr = list(parts.jr)
+
+    def is_suffix(word):
+        return _is_suffix_word(safe_latex_to_text(word))
+
+    if not jr:
+        head, sep, tail = name.rpartition(",")
+        if sep and head.strip() and is_suffix(tail):
+            sub = parse_single_name_into_parts(head, strict=False)
+            # Bara när huvudet fortfarande är ett helt namn: 'Doe, Jr' är
+            # 'Efternamn, Förnamn' enligt BibTeX, inte ett suffix.
+            if sub.last and sub.first:
+                parts, jr = sub, [tail.strip()]
+                first, last = list(sub.first), list(sub.last)
+    # 'Harrell, Frank E, Jr.': BibTeX läste förnamnet som jr och suffixet som förnamn
+    if jr and first and is_suffix(first[-1]) and not any(is_suffix(w) for w in jr):
+        first, jr = jr, [first[-1]]
+    # 'Edwards, D. Brent Jr.': suffixet sist i förnamnsdelen, med ett ord kvar
+    if not jr and len(first) > 1 and is_suffix(first[-1]):
+        jr = [first.pop()]
+    # 'Woods Jr., Robert H.': suffixet sist i efternamnsdelen, med ett ord kvar
+    if not jr and len(last) > 1 and is_suffix(last[-1]):
+        jr = [last.pop()]
+    return dataclasses.replace(parts, first=first, last=last), jr
+
+
+def _format_suffix(jr):
+    """Suffix i APA-form: 'Jr.' och 'Sr.' med punkt, 'III' utan.
+
+    Suffixet står efter initialerna, avskilt med komma (Alexander2026apasuffix:
+    'Lastname, A. A., Jr.'). Källan visar bara förkortningen Jr.; romerska
+    siffror skrivs utan punkt som i verket (APA2025elementslist: namnet skrivs
+    exakt som i verket). Tom sträng utan suffix och None när jr-delen inte är
+    en ren suffixlista: BibTeX:s jr-del kan vara ett förnamn, och då skrivs
+    namnet som det står (som på basen)."""
+    if not jr:
+        return ""
+    tokens = [safe_latex_to_text(t).strip() for t in jr]
+    if not all(_is_suffix_word(t) for t in tokens):
+        return None
+    out = []
+    for text in tokens:
+        text = text.rstrip(".")
+        if not _SUFFIX_ROMAN.match(text):
+            text += "."
+        out.append(text)
+    return ", ".join(out)
+
+
 def _initials(given):
     """Initialer för förnamnsorden: 'Jane Mary' → 'J. M.', 'Hans-Günter' → 'H.-G.'.
 
-    Ett klamrat förnamn är ett element men kan bära flera ord: 'Doe, {Jane
-    Mary}' ska ge 'J. M.', inte 'J.'."""
+    Versaliseringen behålls från datan: författarens egen versalisering ska
+    bevaras (APA2025elementslist, 'hooks, b.'), och bibber kan inte skilja
+    författarens val från ett fel i datan. Ett klamrat förnamn är ett element
+    men kan bära flera ord: 'Doe, {Jane Mary}' ska ge 'J. M.', inte 'J.'."""
     out = []
     for word in given:
         for token in safe_latex_to_text(word).split():
             # Bindestreckat förnamn: Hans-Günter → H.-G.
             sub = [g for g in token.split("-") if g]
-            out.append("-".join(f"{g[0].upper()}." for g in sub))
+            out.append("-".join(f"{g[0]}." for g in sub))
     return " ".join(i for i in out if i)
 
 
@@ -944,9 +1019,10 @@ def _person_list(raw, given_first=False):
     2.3.3: given name, namnprefix/von, familjenamn och suffix): utan komma
     är sista ordet efternamnet och ord med liten begynnelsebokstav före det
     ('von', 'van der', 'de') hör till efternamnet; med komma är det
-    'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Ett helt klamrat
-    namn är kollektivt och skrivs ut oförändrat. Nyckelordet 'and others'
-    sist i listan trunkerar den (samma avsnitt) och skrivs som den
+    'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Suffixet ställs
+    efter initialerna, avskilt med komma (Alexander2026apasuffix). Ett helt
+    klamrat namn är kollektivt och skrivs ut oförändrat. Nyckelordet 'and
+    others' sist i listan trunkerar den (samma avsnitt) och skrivs som den
     lokaliserade strängen för et al., inte som en person."""
     raw_names, has_others = _name_list(raw)
     names = []
@@ -954,10 +1030,11 @@ def _person_list(raw, given_first=False):
         if _is_literal_name(name):
             names.append(safe_latex_to_text(name).strip())
             continue
-        parts = parse_single_name_into_parts(name, strict=False)
-        if parts.jr:
-            # Ingen APA-guide i biblioteket visar hur ett suffix (Jr) skrivs
-            # ut; namnet lämnas som det skrevs tills en källa finns.
+        parts, jr = _parse_name(name)
+        suffix = _format_suffix(jr)
+        if suffix is None:
+            # En jr-del som inte är en känd suffixlista skrivs som den står,
+            # som på basen: BibTeX:s jr-del kan vara ett förnamn.
             names.append(safe_latex_to_text(name).strip())
             continue
         last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
@@ -965,11 +1042,13 @@ def _person_list(raw, given_first=False):
         if not last:
             names.append(safe_latex_to_text(name).strip())
         elif given_first:
-            names.append(f"{initials} {last}".strip())
+            formatted = f"{initials} {last}".strip()
+            names.append(f"{formatted}, {suffix}" if suffix else formatted)
         elif initials:
-            names.append(f"{last}, {initials}")
+            formatted = f"{last}, {initials}"
+            names.append(f"{formatted}, {suffix}" if suffix else formatted)
         else:
-            names.append(last)
+            names.append(f"{last}, {suffix}" if suffix else last)
     if len(names) > 20:
         names = names[:19] + ["..."] + [names[-1]]
     if has_others:
@@ -1735,17 +1814,19 @@ def parse_authors_for_compact(entry,semicolon=True):
         if _is_literal_name(name):
             out.append(safe_latex_to_text(name).strip())
             continue
-        parts= parse_single_name_into_parts(name, strict=False)
-        if parts.jr:
-            # Ingen APA-guide visar suffixets form; namnet lämnas som skrivet.
+        parts, jr = _parse_name(name)
+        suffix = _format_suffix(jr)
+        if suffix is None:
+            # Samma som i _person_list: en okänd jr-del skrivs som den står.
             out.append(safe_latex_to_text(name).strip())
             continue
-        last= " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
-        given= safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
+        last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+        given = safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
         if last and given:
-            out.append(f"{last} {given[0].upper()}")
+            base = f"{last} {given[0]}"
         else:
-            out.append(last or safe_latex_to_text(name).strip())
+            base = last or safe_latex_to_text(name).strip()
+        out.append(f"{base}, {suffix}" if suffix and last else base)
     if has_others:
         etal= _labels()["etal"]
         if out:

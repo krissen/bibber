@@ -686,9 +686,13 @@ print(m.parse_authors_for_compact({"author": "{Karlstads universitet, rektorsbes
 print(m._split_names("Foo} and Bar, Baz"))
 print(m.parse_authors_for_compact({"author": "Jane Doe and van Beethoven, Ludwig"}))
 print(m.parse_authors_for_compact({"author": "Doe, Jane and others"}))
+print(m.parse_authors_for_compact({"author": "Doe, Jr, Jane"}))
+print(m.parse_authors_for_compact({"author": "Jane Doe, Jr"}))
+print(m.parse_authors_for_compact({"author": "Doe, III, Jane"}))
+print(m.parse_authors_for_compact({"author": "bell hooks"}))
 PY
 )"
-check "kortform" "$(printf '%s\n%s\n%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']" "Doe J; van Beethoven L" "Doe J et al.")" "$out"
+check "kortform" "$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']" "Doe J; van Beethoven L" "Doe J et al." "Doe J, Jr." "Doe J, Jr." "Doe J, III" "hooks b")" "$out"
 
 # --- @article med crossref till @periodical: tidskriftsnamn, bara vitlistade fält
 cat > "$TMP/period.bib" <<'EOF2'
@@ -1223,6 +1227,14 @@ cat > "$TMP/firstlast.bib" <<'EOF'
 @book{FA10, author = {{Världshälsoorganisationen}}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FA11, author = {Juan de la Cruz}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FA12, author = {Plato}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FA13, author = {Jane Doe, Jr}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FA14, author = {Doe, III, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FA15, author = {Doe, Sr, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FA16, author = {Doe, Jr., Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH1, author = {bell hooks}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH2, author = {hooks, bell}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH3, author = {Hooks, Bell}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FH4, author = {van der Waal, P. N.}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE1, editor = {Jane Doe}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE2, editor = {Doe, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE3, editor = {Ludwig van Beethoven}, title = {Bok}, publisher = {Förlag}, year = {2020}}
@@ -1235,11 +1247,15 @@ cat > "$TMP/firstlast.bib" <<'EOF'
 @book{FE10, editor = {{Världshälsoorganisationen}}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE11, editor = {Juan de la Cruz}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FE12, editor = {Plato}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FE13, editor = {Jane Doe, Jr}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{FE14, editor = {Doe, III, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @incollection{FK1, author = {Ek, Anna}, editor = {Jane Doe}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
 @incollection{FK3, author = {Ek, Anna}, editor = {Ludwig van Beethoven}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
 @incollection{FK5, author = {Ek, Anna}, editor = {Doe, Jr, Jane}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
 @incollection{FK7, author = {Ek, Anna}, editor = {Hans-Günter Heimbrock}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
 @incollection{FK9, author = {Ek, Anna}, editor = {{\AA}sa {\"O}berg}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
+@incollection{FK13, author = {Ek, Anna}, editor = {Jane Doe, Jr}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
+@incollection{FK14, author = {Ek, Anna}, editor = {Doe, III, Jane}, title = {Kapitel}, booktitle = {Bok}, pages = {1-2}, publisher = {Förlag}, year = {2020}}
 @article{SFA, author = {Jane Doe}, title = {Alfa}, journal = {J}, year = {2020}}
 @article{SFB, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
 @article{SFC, author = {Janet Doe}, title = {Gamma}, journal = {J}, year = {2020}}
@@ -1259,6 +1275,10 @@ cat > "$TMP/firstlast.bib" <<'EOF'
 @book{FEO2, editor = {Doe, Jane and Roe, Rick and others}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @article{SO1, author = {Doe, Jane and others}, title = {Alfa}, journal = {J}, year = {2020}}
 @article{SO2, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
+@article{SG1, author = {Doe, Jr, Jane}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{SG2, author = {Doe, Jane}, title = {Beta}, journal = {J}, year = {2020}}
+@article{SG3, author = {Jane Doe, Jr}, title = {Gamma}, journal = {J}, year = {2020}}
+@article{SG4, author = {Doe, III, Jane}, title = {Delta}, journal = {J}, year = {2020}}
 EOF
 flrun() { "$PY" "$BIBBER" -b "$TMP/firstlast.bib" "$@" 2>/dev/null; }
 fgrp() { flrun --lang en -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
@@ -1268,7 +1288,7 @@ check "namnformer: författare: Förnamn Efternamn" "Doe, J. (2020). *Bok*. För
 check "namnformer: författare: Efternamn, Förnamn" "Doe, J. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA2)"
 check "namnformer: författare: Förnamn von Efternamn" "van Beethoven, L. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA3)"
 check "namnformer: författare: von Efternamn, Förnamn" "van Beethoven, L. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA4)"
-check "namnformer: författare: Efternamn, Jr, Förnamn (suffix utan källa lämnas)" "Doe, Jr, Jane. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA5)"
+check "namnformer: författare: Efternamn, Jr, Förnamn" "Doe, J., Jr. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA5)"
 check "namnformer: författare: flera förnamn" "Doe, J. M. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA6)"
 check "namnformer: författare: bindestreckat förnamn" "Heimbrock, H.-G. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA7)"
 check "namnformer: författare: initialer" "Tolkien, J. R. R. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA8)"
@@ -1278,14 +1298,28 @@ check "namnformer: författare: de la Cruz" "de la Cruz, J. (2020). *Bok*. Förl
 check "namnformer: författare: ett ord" "Plato. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA12)"
 check "namnformer: författare: Förnamn Efternamn (en)" "Doe, J. (2020). *Bok*. Förlag." "$(flrun --lang en -k FA1)"
 check "namnformer: författare: Förnamn von Efternamn (en)" "van Beethoven, L. (2020). *Bok*. Förlag." "$(flrun --lang en -k FA3)"
-check "namnformer: författare: Efternamn, Jr, Förnamn (en)" "Doe, Jr, Jane. (2020). *Bok*. Förlag." "$(flrun --lang en -k FA5)"
+check "namnformer: författare: Efternamn, Jr, Förnamn (en)" "Doe, J., Jr. (2020). *Bok*. Förlag." "$(flrun --lang en -k FA5)"
+# Suffixet står efter initialerna, avskilt med komma (Alexander2026apasuffix);
+# 'III' utan punkt som i verket (APA2025elementslist).
+check "namnformer: författare: Förnamn Efternamn, Jr" "Doe, J., Jr. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA13)"
+check "namnformer: författare: Förnamn Efternamn, Jr (en)" "Doe, J., Jr. (2020). *Bok*. Förlag." "$(flrun --lang en -k FA13)"
+check "namnformer: författare: Efternamn, III, Förnamn" "Doe, J., III. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA14)"
+check "namnformer: författare: Efternamn, Sr, Förnamn" "Doe, J., Sr. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA15)"
+check "namnformer: författare: Efternamn, Jr., Förnamn (punkt i datan)" "Doe, J., Jr. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FA16)"
+# Initialen behåller datans versalisering (APA2025elementslist: författarens
+# egen versalisering behålls, 'hooks, b.'); bibber kan inte skilja den från
+# ett fel i datan.
+check "namnformer: författare: bell hooks" "hooks, b. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH1)"
+check "namnformer: författare: hooks, bell" "hooks, b. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH2)"
+check "namnformer: författare: Hooks, Bell" "Hooks, B. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH3)"
+check "namnformer: författare: van der Waal, P. N." "van der Waal, P. N. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FH4)"
 
 # Roll: redaktör
 check "namnformer: redaktör: Förnamn Efternamn" "Doe, J. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE1)"
 check "namnformer: redaktör: Efternamn, Förnamn" "Doe, J. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE2)"
 check "namnformer: redaktör: Förnamn von Efternamn" "van Beethoven, L. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE3)"
 check "namnformer: redaktör: von Efternamn, Förnamn" "van Beethoven, L. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE4)"
-check "namnformer: redaktör: Efternamn, Jr, Förnamn (suffix utan källa lämnas)" "Doe, Jr, Jane (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE5)"
+check "namnformer: redaktör: Efternamn, Jr, Förnamn" "Doe, J., Jr. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE5)"
 check "namnformer: redaktör: flera förnamn" "Doe, J. M. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE6)"
 check "namnformer: redaktör: bindestreckat förnamn" "Heimbrock, H.-G. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE7)"
 check "namnformer: redaktör: initialer" "Tolkien, J. R. R. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE8)"
@@ -1293,20 +1327,27 @@ check "namnformer: redaktör: LaTeX-escapes" "Öberg, Å. (Red.). (2020). *Bok*.
 check "namnformer: redaktör: klamrad organisation" "Världshälsoorganisationen (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE10)"
 check "namnformer: redaktör: de la Cruz" "de la Cruz, J. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE11)"
 check "namnformer: redaktör: ett ord" "Plato (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE12)"
+check "namnformer: redaktör: Förnamn Efternamn, Jr" "Doe, J., Jr. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE13)"
+check "namnformer: redaktör: Efternamn, III, Förnamn" "Doe, J., III (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FE14)"
 
 # Roll: kapitelredaktör (förnamn först), svenska och engelska
 check "namnformer: kapitelredaktör: Förnamn Efternamn" "Ek, A. (2020). Kapitel. I J. Doe (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK1)"
 check "namnformer: kapitelredaktör: Förnamn von Efternamn" "Ek, A. (2020). Kapitel. I L. van Beethoven (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK3)"
-check "namnformer: kapitelredaktör: Efternamn, Jr, Förnamn (suffix utan källa lämnas)" "Ek, A. (2020). Kapitel. I Doe, Jr, Jane (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK5)"
+check "namnformer: kapitelredaktör: Efternamn, Jr, Förnamn" "Ek, A. (2020). Kapitel. I J. Doe, Jr. (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK5)"
 check "namnformer: kapitelredaktör: bindestreckat förnamn" "Ek, A. (2020). Kapitel. I H.-G. Heimbrock (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK7)"
 check "namnformer: kapitelredaktör: LaTeX-escapes" "Ek, A. (2020). Kapitel. I Å. Öberg (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK9)"
 check "namnformer: kapitelredaktör: Förnamn Efternamn (en)" "Ek, A. (2020). Kapitel. In J. Doe (Ed.), *Bok* (pp. 1–2). Förlag." "$(flrun --lang en -k FK1)"
 check "namnformer: kapitelredaktör: Förnamn von Efternamn (en)" "Ek, A. (2020). Kapitel. In L. van Beethoven (Ed.), *Bok* (pp. 1–2). Förlag." "$(flrun --lang en -k FK3)"
-check "namnformer: kapitelredaktör: Efternamn, Jr, Förnamn (en)" "Ek, A. (2020). Kapitel. In Doe, Jr, Jane (Ed.), *Bok* (pp. 1–2). Förlag." "$(flrun --lang en -k FK5)"
+check "namnformer: kapitelredaktör: Efternamn, Jr, Förnamn (en)" "Ek, A. (2020). Kapitel. In J. Doe, Jr. (Ed.), *Bok* (pp. 1–2). Förlag." "$(flrun --lang en -k FK5)"
+check "namnformer: kapitelredaktör: Förnamn Efternamn, Jr" "Ek, A. (2020). Kapitel. I J. Doe, Jr. (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK13)"
+check "namnformer: kapitelredaktör: Efternamn, III, Förnamn" "Ek, A. (2020). Kapitel. I J. Doe, III (Red.), *Bok* (s. 1–2). Förlag." "$(flrun --lang sv -k FK14)"
 
 # Roll: årssuffixens gruppering behandlar båda formerna som samma författare
 check "namnformer: årssuffix: Jane Doe och Doe, Jane grupperas" "(2020a) (2020b) " "$(fgrp SFA SFB)"
 check "namnformer: årssuffix: Doe, Jane och Janet Doe grupperas" "(2020a) (2020b) " "$(fgrp SFB SFC)"
+check "namnformer: årssuffix: Doe, Jr, Jane och Doe, Jane grupperas inte" "(2020) (2020) " "$(fgrp SG1 SG2)"
+check "namnformer: årssuffix: Doe, Jr, Jane och Jane Doe, Jr grupperas" "(2020a) (2020b) " "$(fgrp SG1 SG3)"
+check "namnformer: årssuffix: Doe, Jr, Jane och Doe, III, Jane grupperas inte" "(2020) (2020) " "$(fgrp SG1 SG4)"
 
 # Blandad lista: båda formerna i samma fält
 check "namnformer: blandad lista" "Doe, J., & Smith, J. (2020). *Bok*. Förlag." "$(flrun --lang sv -k FB1)"
@@ -1331,6 +1372,116 @@ check "namnformer: redaktör: ensam person + others (en)" "Doe, J. et al. (Eds.)
 check "namnformer: redaktör: två personer + others (sv)" "Doe, J., Roe, R. et al. (Red.). (2020). *Bok*. Förlag." "$(flrun --lang sv -k FEO2)"
 check "namnformer: redaktör: två personer + others (en)" "Doe, J., Roe, R. et al. (Eds.). (2020). *Bok*. Förlag." "$(flrun --lang en -k FEO2)"
 check "namnformer: årssuffix: Doe, Jane and others grupperas inte med Doe, Jane" "(2020) (2020) " "$(fgrp SO1 SO2)"
+
+# --- Suffix utanför BibTeX-positionen (#34). När suffixet skrivs sist läser
+# BibTeX det som förnamn eller efternamn (Kime2024biblatex320, avsnitt
+# 2.3.3); den slutna listan (Jr, Sr, II, III, IV) flyttas tillbaka till
+# suffixdelen. Det är en tolkning av felskriven data, inte en BibTeX-regel.
+# Formen är APA:s (Alexander2026apasuffix).
+cat > "$TMP/suffixpos.bib" <<'EOF'
+@book{SP1, author = {Harrell, Frank E, Jr.}, title = {Alfa}, publisher = {Förlag}, year = {2020}}
+@book{SP2, author = {Bennett, Frank G., Jr.}, title = {Beta}, publisher = {Förlag}, year = {2020}}
+@book{SP3, author = {Edwards, D. Brent Jr.}, title = {Gamma}, publisher = {Förlag}, year = {2020}}
+@book{SP4, author = {Clanton, Dan W. Jr.}, title = {Delta}, publisher = {Förlag}, year = {2020}}
+@book{SP5, author = {Woods Jr., Robert H.}, title = {Epsilon}, publisher = {Förlag}, year = {2020}}
+@book{SP6, author = {Durham, Jr., W. Cole}, title = {Zeta}, publisher = {Förlag}, year = {2020}}
+@book{SP7, author = {Witte, Jr, John}, title = {Eta}, publisher = {Förlag}, year = {2020}}
+@book{SE1, editor = {Harrell, Frank E, Jr.}, title = {Alfa}, publisher = {Förlag}, year = {2020}}
+@book{SE2, editor = {Bennett, Frank G., Jr.}, title = {Beta}, publisher = {Förlag}, year = {2020}}
+@book{SE3, editor = {Edwards, D. Brent Jr.}, title = {Gamma}, publisher = {Förlag}, year = {2020}}
+@book{SE4, editor = {Clanton, Dan W. Jr.}, title = {Delta}, publisher = {Förlag}, year = {2020}}
+@book{SE5, editor = {Woods Jr., Robert H.}, title = {Epsilon}, publisher = {Förlag}, year = {2020}}
+@book{SE6, editor = {Durham, Jr., W. Cole}, title = {Zeta}, publisher = {Förlag}, year = {2020}}
+@book{SE7, editor = {Witte, Jr, John}, title = {Eta}, publisher = {Förlag}, year = {2020}}
+@article{SX1, author = {Harrell, Frank E, Jr.}, title = {Alfa}, journal = {J}, year = {2020}}
+@article{SX2, author = {Harrell, Jr, Frank E}, title = {Beta}, journal = {J}, year = {2020}}
+@article{SX3, author = {Woods Jr., Robert H.}, title = {Gamma}, journal = {J}, year = {2020}}
+@article{SX4, author = {Woods, Robert H.}, title = {Delta}, journal = {J}, year = {2020}}
+@article{SX5, author = {Bennett, Frank G., Jr.}, title = {Epsilon}, journal = {J}, year = {2020}}
+@article{SX6, author = {Bennett, Jr, Frank G.}, title = {Zeta}, journal = {J}, year = {2020}}
+@book{SN1, author = {Prabhupāda, Swami, A. C. Bhaktivedanta}, title = {Alfa}, publisher = {Förlag}, year = {2020}}
+@book{SN2, author = {Govinda, R., Singh, Abhimanyu}, title = {Beta}, publisher = {Förlag}, year = {2020}}
+@book{SN3, author = {Doe, Jane, PhD}, title = {Gamma}, publisher = {Förlag}, year = {2020}}
+@book{SN4, author = {Doe, Jane, IX}, title = {Delta}, publisher = {Förlag}, year = {2020}}
+@book{SN5, author = {Doe, Jane, Jr., MD}, title = {Epsilon}, publisher = {Förlag}, year = {2020}}
+@book{SN6, author = {Li, Ii}, title = {Zeta}, publisher = {Förlag}, year = {2020}}
+@book{SN7, author = {Ii, Kim}, title = {Eta}, publisher = {Förlag}, year = {2020}}
+@book{SN8, author = {Doe, Jr}, title = {Theta}, publisher = {Förlag}, year = {2020}}
+@book{SN9, author = {Doe, Jane, II}, title = {Iota}, publisher = {Förlag}, year = {2020}}
+@book{SN10, author = {Henry IV}, title = {Kappa}, publisher = {Förlag}, year = {2020}}
+@book{SN11, author = {Doe, Ana Ii}, title = {Lambda}, publisher = {Förlag}, year = {2020}}
+@book{SN12, author = {Iv Ana}, title = {My}, publisher = {Förlag}, year = {2020}}
+EOF
+sprun() { "$PY" "$BIBBER" -b "$TMP/suffixpos.bib" "$@" 2>/dev/null; }
+spgrp() { sprun --lang en -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
+
+# Roll: författare
+check "suffixposition: Efternamn, Förnamn, Jr. (tredje kommadel)" "Harrell, F. E., Jr. (2020). *Alfa*. Förlag." "$(sprun --lang sv -k SP1)"
+check "suffixposition: Efternamn, Förnamn., Jr." "Bennett, F. G., Jr. (2020). *Beta*. Förlag." "$(sprun --lang sv -k SP2)"
+check "suffixposition: suffix sist i förnamnsdelen" "Edwards, D. B., Jr. (2020). *Gamma*. Förlag." "$(sprun --lang sv -k SP3)"
+check "suffixposition: suffix sist i förnamnsdelen (flera förnamn)" "Clanton, D. W., Jr. (2020). *Delta*. Förlag." "$(sprun --lang sv -k SP4)"
+check "suffixposition: suffix sist i efternamnsdelen" "Woods, R. H., Jr. (2020). *Epsilon*. Förlag." "$(sprun --lang sv -k SP5)"
+check "suffixposition: BibTeX-formen Durham, Jr., Förnamn" "Durham, W. C., Jr. (2020). *Zeta*. Förlag." "$(sprun --lang sv -k SP6)"
+check "suffixposition: BibTeX-formen Witte, Jr, Förnamn" "Witte, J., Jr. (2020). *Eta*. Förlag." "$(sprun --lang sv -k SP7)"
+
+# Roll: redaktör
+check "suffixposition: redaktör: tredje kommadel" "Harrell, F. E., Jr. (Red.). (2020). *Alfa*. Förlag." "$(sprun --lang sv -k SE1)"
+check "suffixposition: redaktör: Efternamn, Förnamn., Jr." "Bennett, F. G., Jr. (Red.). (2020). *Beta*. Förlag." "$(sprun --lang sv -k SE2)"
+check "suffixposition: redaktör: suffix sist i förnamnsdelen" "Edwards, D. B., Jr. (Red.). (2020). *Gamma*. Förlag." "$(sprun --lang sv -k SE3)"
+check "suffixposition: redaktör: suffix sist i förnamnsdelen (flera förnamn)" "Clanton, D. W., Jr. (Red.). (2020). *Delta*. Förlag." "$(sprun --lang sv -k SE4)"
+check "suffixposition: redaktör: suffix sist i efternamnsdelen" "Woods, R. H., Jr. (Red.). (2020). *Epsilon*. Förlag." "$(sprun --lang sv -k SE5)"
+check "suffixposition: redaktör: BibTeX-formen Durham, Jr., Förnamn" "Durham, W. C., Jr. (Red.). (2020). *Zeta*. Förlag." "$(sprun --lang sv -k SE6)"
+check "suffixposition: redaktör: BibTeX-formen Witte, Jr, Förnamn" "Witte, J., Jr. (Red.). (2020). *Eta*. Förlag." "$(sprun --lang sv -k SE7)"
+
+# Årssuffixets gruppering: samma författarled efter räddningen grupperas
+check "suffixposition: årssuffix: tredje kommadel och BibTeX-formen grupperas" "(2020a) (2020b) " "$(spgrp SX1 SX2)"
+check "suffixposition: årssuffix: Woods Jr. och Woods grupperas inte" "(2020) (2020) " "$(spgrp SX3 SX4)"
+check "suffixposition: årssuffix: Bennett, Frank G., Jr. och Bennett, Jr, Frank G. grupperas" "(2020a) (2020b) " "$(spgrp SX5 SX6)"
+
+# Kortformen följer samma positionsräddning
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+for name in ["Harrell, Frank E, Jr.", "Bennett, Frank G., Jr.", "Edwards, D. Brent Jr.",
+             "Clanton, Dan W. Jr.", "Woods Jr., Robert H.", "Durham, Jr., W. Cole", "Witte, Jr, John"]:
+    print(m.parse_authors_for_compact({"author": name}))
+PY
+)"
+check "suffixposition: kortformen" "$(printf '%s\n' "Harrell F, Jr." "Bennett F, Jr." "Edwards D, Jr." "Clanton D, Jr." "Woods R, Jr." "Durham W, Jr." "Witte J, Jr.")" "$out"
+
+# Bara den slutna listans kanoniska former är suffix (skiftlägeskänsligt), och
+# ett ord som är ensamt i sin del flyttas aldrig: okända jr-delar skrivs som de
+# står, som på basen 9550264.
+check "suffixposition: okänd jr-del lämnas som skriven (Prabhupāda)" "Prabhupāda, Swami, A. C. Bhaktivedanta. (2020). *Alfa*. Förlag." "$(sprun --lang sv -k SN1)"
+check "suffixposition: okänd jr-del lämnas som skriven (Govinda)" "Govinda, R., Singh, Abhimanyu. (2020). *Beta*. Förlag." "$(sprun --lang sv -k SN2)"
+check "suffixposition: okänd jr-del lämnas som skriven (PhD)" "Doe, Jane, PhD. (2020). *Gamma*. Förlag." "$(sprun --lang sv -k SN3)"
+check "suffixposition: okänd jr-del lämnas som skriven (IX)" "Doe, Jane, IX. (2020). *Delta*. Förlag." "$(sprun --lang sv -k SN4)"
+check "suffixposition: okänd jr-del lämnas som skriven (MD)" "Doe, Jane, Jr., MD. (2020). *Epsilon*. Förlag." "$(sprun --lang sv -k SN5)"
+check "suffixposition: Ii är ett namn, inte romerska II (Li, Ii)" "Li, I. (2020). *Zeta*. Förlag." "$(sprun --lang sv -k SN6)"
+check "suffixposition: Ii som efternamn lämnas (Ii, Kim)" "Ii, K. (2020). *Eta*. Förlag." "$(sprun --lang sv -k SN7)"
+check "suffixposition: Doe, Jr är Efternamn, Förnamn enligt BibTeX" "Doe, J. (2020). *Theta*. Förlag." "$(sprun --lang sv -k SN8)"
+check "suffixposition: sista kommadel II flyttas" "Doe, J., II. (2020). *Iota*. Förlag." "$(sprun --lang sv -k SN9)"
+check "suffixposition: Henry IV tolkas som BibTeX" "IV, H. (2020). *Kappa*. Förlag." "$(sprun --lang sv -k SN10)"
+check "suffixposition: Doe, Ana Ii (Ii inte suffix)" "Doe, A. I. (2020). *Lambda*. Förlag." "$(sprun --lang sv -k SN11)"
+check "suffixposition: Iv Ana" "Ana, I. (2020). *My*. Förlag." "$(sprun --lang sv -k SN12)"
+
+# Kortformen för okända jr-delar och ensamma delar
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+for name in ["Prabhupāda, Swami, A. C. Bhaktivedanta", "Govinda, R., Singh, Abhimanyu",
+             "Doe, Jane, PhD", "Doe, Jane, IX", "Doe, Jane, Jr., MD", "Li, Ii",
+             "Ii, Kim", "Doe, Jr", "Doe, Jane, II", "Henry IV", "Doe, Ana Ii", "Iv Ana"]:
+    print(m.parse_authors_for_compact({"author": name}))
+PY
+)"
+check "suffixposition: kortformen för okända och ensamma delar" "$(printf '%s\n' "Prabhupāda, Swami, A. C. Bhaktivedanta" "Govinda, R., Singh, Abhimanyu" "Doe, Jane, PhD" "Doe, Jane, IX" "Doe, Jane, Jr., MD" "Li I" "Ii K" "Doe J" "Doe J, II" "IV H" "Doe A" "Ana I")" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
