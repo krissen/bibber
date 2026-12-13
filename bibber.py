@@ -2922,6 +2922,16 @@ def _particle_chunk(chunk):
     return "\\" not in text and text in _NAME_PARTICLES
 
 
+def _suffix_shaped(text):
+    """Sant om en kommadel ser ut som ett BibTeX-suffix: Jr, Sr, II, 3rd …"""
+    word = text.strip().rstrip(".").strip()
+    if word.casefold() in ("jr", "sr"):
+        return True
+    if re.fullmatch(r"[IVX]+", word):
+        return True
+    return bool(re.fullmatch(r"\d+(st|nd|rd|th)", word.casefold()))
+
+
 def _name_findings(name):
     """(regel, förklaring, förslag) för ett namn; tom lista utan fynd."""
     if _is_literal_name(name):
@@ -2966,8 +2976,9 @@ def _name_findings(name):
             parts, first=first_raw[:cut], von=first_raw[cut:] + list(parts.von))
         findings.append(("R5", lab["lint_r5"], _bib_name(fixed_parts, jr)))
 
-    if len(segs) > 2 and len(
-            [s for s in segs[1:] if not _is_suffix_word(safe_latex_to_text(s))]) > 1:
+    # Två komman är BibTeX:s jr-form när mittdelen ser ut som ett suffix;
+    # tre komman eller fler är alltid fel.
+    if len(segs) >= 4 or (len(segs) == 3 and not _suffix_shaped(segs[1])):
         findings.append(("R6", lab["lint_r6"], ""))
 
     if any(w.endswith("-") for w in given):

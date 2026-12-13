@@ -1515,6 +1515,10 @@ cat > "$TMP/lint.bib" <<'EOF'
 @book{L27, author = {Smith, HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{L28, author = {Li, HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{L29, author = {Smith HE}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L30, author = {King, V, John}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L31, author = {Smith, jr., John}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L32, author = {Smith, 3rd, John}, title = {Bok}, publisher = {Förlag}, year = {2020}}
+@book{L33, author = {Smith, John, Jones}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 EOF
 lrun() { "$PY" "$BIBBER" -b "$TMP/lint.bib" --lint "$@" 2>/dev/null; }
 out="$(lrun --lang sv)"
@@ -1524,10 +1528,12 @@ expected="$(printf '%s\n' \
   "L7 [author] \"Brömssen, Kerstin von\" R5: partikel sist i förnamnsdelen (förslag: von Brömssen, Kerstin)" \
   "L8 [author] \"Govinda, R., Singh, Abhimanyu\" R6: fler komman än ett namn har; saknas 'and'?" \
   "L9 [author] \"Harrell, Frank E, Jr.\" R3: suffix räddat från fel position (informationsrad) (förslag: Harrell, Jr., Frank E)" \
+  "L9 [author] \"Harrell, Frank E, Jr.\" R6: fler komman än ett namn har; saknas 'and'?" \
   "L10 [author] \"xu, Shi-\" R7: förnamnet slutar med bindestreck" \
   "L11 [author] \"vanAntwrpen, Jonathan\" R8: hopskriven partikel eller felversaliserat efternamn" \
   "L12 [author] \"Prabhupāda, Swami, A. C. Bhaktivedanta\" R6: fler komman än ett namn har; saknas 'and'?" \
-  "L29 [author] \"Smith HE\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Smith HE})")"
+  "L29 [author] \"Smith HE\" R1: möjligt organisationsnamn; klamra namnet (förslag: {Smith HE})" \
+  "L33 [author] \"Smith, John, Jones\" R6: fler komman än ett namn har; saknas 'and'?")"
 check "lint: en rad per fynd" "$expected" "$out"
 contains "lint: R1 sann träff" 'L1 [author] "Advance HE" R1:' "$out"
 contains "lint: R2 sann träff" 'L6 [author] "Coburn C. E." R2:' "$out"
