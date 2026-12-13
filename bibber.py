@@ -983,14 +983,14 @@ def _join_names(names, given_first=False):
     vid två, 'A, B, & C' vid fler. En ellips ersätter &.
 
     et al. avslutar listan utan &: komma före et al. först när fler än två
-    namn står före (biblatex-apa, apa.cbx: 'No comma before "et al" if there
-    is only one name preceding it'; Kime2023biblatexapa917)."""
+    namn står före (biblatex-apa, apa.cbx, andothersdelim: `listcount>2`;
+    Kime2023biblatexapa917)."""
     if not names:
         return "Unknown"
     etal = _labels()["etal"]
     if names[-1] == etal and len(names) > 1:
         lead = names[:-1]
-        sep = " " if len(lead) <= 2 or lead[-1] == "..." else ", "
+        sep = " " if len(lead) <= 2 else ", "
         return ", ".join(lead) + sep + etal
     if len(names) == 1:
         return names[0]
