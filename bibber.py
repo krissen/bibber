@@ -923,6 +923,51 @@ def _unless_author(value, raw_author):
     return value
 
 
+_SUFFIX_ROMAN = re.compile(r"^[IVX]+$")
+
+
+def _is_suffix_word(text):
+    """Sant för ett namnsuffix: Jr, Sr eller en romersk siffra (II, III, IV)."""
+    word = text.strip().rstrip(".").strip()
+    return word.casefold() in ("jr", "sr") or bool(_SUFFIX_ROMAN.match(word))
+
+
+def _parse_name(name):
+    """Namn → (delar, suffix) enligt BibTeX:s namnregler (Kime2024biblatex320,
+    avsnitt 2.3.3).
+
+    Reglerna lägger allt efter första kommat i förnamnsdelen när suffixet
+    skrivs sist ('Jane Doe, Jr' → förnamn 'Jr'), så ett avslutande kommalett
+    suffix flyttas tillbaka till suffixdelen."""
+    parts = parse_single_name_into_parts(name, strict=False)
+    jr = list(parts.jr)
+    if not jr:
+        head, sep, tail = name.rpartition(",")
+        if sep and head.strip() and _is_suffix_word(safe_latex_to_text(tail)):
+            sub = parse_single_name_into_parts(head, strict=False)
+            if sub.last:
+                parts, jr = sub, [tail.strip()]
+    return parts, jr
+
+
+def _format_suffix(jr):
+    """Suffix i APA-form: 'Jr.' och 'Sr.' med punkt, 'III' utan.
+
+    Suffixet står efter initialerna, avskilt med komma (Alexander2026apasuffix:
+    'Lastname, A. A., Jr.'). Källan visar bara förkortningen Jr.; romerska
+    siffror skrivs utan punkt som i verket (APA2025elementslist: namnet skrivs
+    exakt som i verket)."""
+    out = []
+    for token in jr:
+        text = safe_latex_to_text(token).strip().rstrip(".").strip()
+        if not text:
+            continue
+        if not _SUFFIX_ROMAN.match(text):
+            text += "."
+        out.append(text)
+    return ", ".join(out)
+
+
 def _initials(given):
     """Initialer för förnamnsorden: 'Jane Mary' → 'J. M.', 'Hans-Günter' → 'H.-G.'.
 
@@ -944,9 +989,10 @@ def _person_list(raw, given_first=False):
     2.3.3: given name, namnprefix/von, familjenamn och suffix): utan komma
     är sista ordet efternamnet och ord med liten begynnelsebokstav före det
     ('von', 'van der', 'de') hör till efternamnet; med komma är det
-    'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Ett helt klamrat
-    namn är kollektivt och skrivs ut oförändrat. Nyckelordet 'and others'
-    sist i listan trunkerar den (samma avsnitt) och skrivs som den
+    'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Suffixet ställs
+    efter initialerna, avskilt med komma (Alexander2026apasuffix). Ett helt
+    klamrat namn är kollektivt och skrivs ut oförändrat. Nyckelordet 'and
+    others' sist i listan trunkerar den (samma avsnitt) och skrivs som den
     lokaliserade strängen för et al., inte som en person."""
     raw_names, has_others = _name_list(raw)
     names = []
@@ -954,22 +1000,20 @@ def _person_list(raw, given_first=False):
         if _is_literal_name(name):
             names.append(safe_latex_to_text(name).strip())
             continue
-        parts = parse_single_name_into_parts(name, strict=False)
-        if parts.jr:
-            # Ingen APA-guide i biblioteket visar hur ett suffix (Jr) skrivs
-            # ut; namnet lämnas som det skrevs tills en källa finns.
-            names.append(safe_latex_to_text(name).strip())
-            continue
+        parts, jr = _parse_name(name)
+        suffix = _format_suffix(jr)
         last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
         initials = _initials(parts.first)
         if not last:
             names.append(safe_latex_to_text(name).strip())
         elif given_first:
-            names.append(f"{initials} {last}".strip())
+            formatted = f"{initials} {last}".strip()
+            names.append(f"{formatted}, {suffix}" if suffix else formatted)
         elif initials:
-            names.append(f"{last}, {initials}")
+            formatted = f"{last}, {initials}"
+            names.append(f"{formatted}, {suffix}" if suffix else formatted)
         else:
-            names.append(last)
+            names.append(f"{last}, {suffix}" if suffix else last)
     if len(names) > 20:
         names = names[:19] + ["..."] + [names[-1]]
     if has_others:
@@ -1735,17 +1779,15 @@ def parse_authors_for_compact(entry,semicolon=True):
         if _is_literal_name(name):
             out.append(safe_latex_to_text(name).strip())
             continue
-        parts= parse_single_name_into_parts(name, strict=False)
-        if parts.jr:
-            # Ingen APA-guide visar suffixets form; namnet lämnas som skrivet.
-            out.append(safe_latex_to_text(name).strip())
-            continue
-        last= " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
-        given= safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
+        parts, jr = _parse_name(name)
+        suffix = _format_suffix(jr)
+        last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+        given = safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
         if last and given:
-            out.append(f"{last} {given[0].upper()}")
+            base = f"{last} {given[0].upper()}"
         else:
-            out.append(last or safe_latex_to_text(name).strip())
+            base = last or safe_latex_to_text(name).strip()
+        out.append(f"{base}, {suffix}" if suffix and last else base)
     if has_others:
         etal= _labels()["etal"]
         if out:
