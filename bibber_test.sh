@@ -1208,8 +1208,8 @@ Only, O. (2020a). The apple. *J*.
 Only, O. (2020b). Banana. *J*." "$(arun -k TD1 TD2 TD3)"
 
 # --- Förnamn Efternamn vänds till Efternamn, F. precis som Efternamn, Förnamn
-# (#29). Former × roller enligt BibTeX:s namnregler (Patashnik, BibTeXing;
-# Lamport, LaTeX: A Document Preparation System).
+# (#29). Former × roller enligt BibTeX:s namnregler (Kime2024biblatex320,
+# avsnitt 2.3.3).
 cat > "$TMP/firstlast.bib" <<'EOF'
 @book{FA1, author = {Jane Doe}, title = {Bok}, publisher = {Förlag}, year = {2020}}
 @book{FA2, author = {Doe, Jane}, title = {Bok}, publisher = {Förlag}, year = {2020}}

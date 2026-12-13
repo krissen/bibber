@@ -662,8 +662,9 @@ APA_LABELS = {
         "report_no": "{label} {number}",
         "resreport": "Forskningsrapport", "techreport": "Teknisk rapport",
         "amended": "ändrad t.o.m. {version}",
-        # 'and others' i BibTeX blir 'et al.'; LUB-guiderna använder 'et al.'
-        # även i svensk text ("Lundqvist et al., 2008"), inte 'm. fl.'.
+        # 'and others' i BibTeX blir 'et al.'; LUB2026apa7rapporter använder
+        # 'et al.' även i svensk text (texthänvisningen "Lundqvist et al.,
+        # 2008"), inte 'm. fl.'.
         "etal": "et al.",
     },
     "en": {
@@ -939,14 +940,14 @@ def _initials(given):
 def _person_list(raw, given_first=False):
     """BibTeX-namnlista → APA-namn. Över 20 namn: 19, '...', sista.
 
-    Namnen delas enligt BibTeX:s namnregler (Patashnik, BibTeXing; Lamport,
-    LaTeX: A Document Preparation System): utan komma är sista ordet
-    efternamnet och ord med liten begynnelsebokstav före det ('von', 'van
-    der', 'de') hör till efternamnet; med komma är det 'Efternamn, Förnamn'
-    eller 'Efternamn, Jr, Förnamn'. Ett helt klamrat namn är kollektivt och
-    skrivs ut oförändrat. Nyckelordet 'and others' sist i listan trunkerar
-    den (biblatex-manualen, Kime2024biblatex320, avsnitt 2.3.3) och skrivs
-    som den lokaliserade strängen för et al., inte som en person."""
+    Namnen delas enligt BibTeX:s namnregler (Kime2024biblatex320, avsnitt
+    2.3.3: given name, namnprefix/von, familjenamn och suffix): utan komma
+    är sista ordet efternamnet och ord med liten begynnelsebokstav före det
+    ('von', 'van der', 'de') hör till efternamnet; med komma är det
+    'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Ett helt klamrat
+    namn är kollektivt och skrivs ut oförändrat. Nyckelordet 'and others'
+    sist i listan trunkerar den (samma avsnitt) och skrivs som den
+    lokaliserade strängen för et al., inte som en person."""
     raw_names, has_others = _name_list(raw)
     names = []
     for name in raw_names:
@@ -982,8 +983,8 @@ def _join_names(names, given_first=False):
     vid två, 'A, B, & C' vid fler. En ellips ersätter &.
 
     et al. avslutar listan utan &: komma före et al. först när fler än två
-    namn står före (APA 8.17; biblatex-apa, apa.cbx: 'No comma before "et
-    al" if there is only one name preceding it')."""
+    namn står före (biblatex-apa, apa.cbx: 'No comma before "et al" if there
+    is only one name preceding it'; Kime2023biblatexapa917)."""
     if not names:
         return "Unknown"
     etal = _labels()["etal"]
@@ -1726,7 +1727,7 @@ def search_entries(query):
 # -------------------------------------------------
 def parse_authors_for_compact(entry,semicolon=True):
     """Kortform för listvyn: 'Efternamn I', med samma BibTeX-namntolkning
-    som _person_list (Patashnik, BibTeXing); 'and others' blir et al."""
+    som _person_list (Kime2024biblatex320, avsnitt 2.3.3); 'and others' blir et al."""
     raw= entry.get("author","") or entry.get("editor","")
     raw_names, has_others= _name_list(raw)
     out=[]
