@@ -1543,54 +1543,64 @@ cat > "$TMP/lint_one.bib" <<'EOF'
 EOF
 check "lint: engelska" "L1 [author] \"Advance HE\" R1: possible organization name; brace the name (suggestion: {Advance HE})" "$("$PY" "$BIBBER" -b "$TMP/lint_one.bib" --lint --lang en 2>/dev/null)"
 
-# --- Lintens förslag är giltig BibTeX-data: satt i stället för namnet ska en
-# ny lintkörning vara tom, och namnet ska tolkas till samma person.
+# --- Lintens förslag är rå BibTeX-data: satt i stället för namnet ska en ny
+# lintkörning vara tom, LaTeX-sekvenserna stå kvar ordagrant och namnet tolkas
+# till samma person.
 out="$("$PY" - "$BIBBER" <<'PY'
 import importlib.machinery, importlib.util, sys
 loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
 spec = importlib.util.spec_from_loader("bibber", loader)
 m = importlib.util.module_from_spec(spec)
 loader.exec_module(m)
+# (namn, regel, sekvens som måste stå kvar ordagrant i förslaget)
 cases = [
-    ("Harrell, Frank E, Jr.", "R3"),
-    ("Bennett, Frank G., Jr.", "R3"),
-    ("Edwards, D. Brent Jr.", "R3"),
-    ("Woods Jr., Robert H.", "R3"),
-    ("Clanton, Dan W. Jr.", "R3"),
-    ("Waal, Pieter van der", "R5"),
-    ("Cruz, Juan de la", "R5"),
-    ("Eck, Nees Jan van", "R5"),
-    ("vanAntwrpen, Jonathan", "R8"),
-    ("Advance HE", "R1"),
-    ("{Advance HE}", None),
+    (r"Harrell, Frank E, Jr.", "R3", None),
+    (r"Bennett, Frank G., Jr.", "R3", None),
+    (r"Edwards, D. Brent Jr.", "R3", None),
+    (r"Woods Jr., Robert H.", "R3", None),
+    (r"Clanton, Dan W. Jr.", "R3", None),
+    (r"M{\"u}ller, Hans, Jr.", "R3", r"M{\"u}ller"),
+    (r"Waal, Pi{\'e}ter van der", "R5", r"Pi{\'e}ter"),
+    (r"Cruz, Juan de la", "R5", None),
+    (r"Eck, Nees Jan van", "R5", None),
+    (r"Research \& Development Council", "R1", r"Research \& Development Council"),
+    (r"Advance HE", "R1", None),
+    (r"{Advance HE}", None, None),
+    (r"vanAntwrpen, Jonathan", "R8", None),
 ]
-for name, rule in cases:
+for name, rule, keep in cases:
     findings = m._name_findings(name)
     sug = next((s for r, _, s in findings if r == rule), None) if rule else None
     if not sug:
         print(f"{name} | inget förslag | fynd={[r for r, _, _ in findings]}")
         continue
+    kept = "-" if keep is None else str(keep in sug)
     if rule == "R1":
-        print(f"{name} | {sug} | literal={m._is_literal_name(sug)} | ren={not m._name_findings(sug)}")
+        print(f"{name} | {sug} | literal={m._is_literal_name(sug)} | behåller={kept} | ren={not m._name_findings(sug)}")
         continue
     parts, jr = m._parse_name(sug)
     family = " ".join(m.safe_latex_to_text(p) for p in parts.von + parts.last)
     given = " ".join(m.safe_latex_to_text(p) for p in parts.first)
-    print(f"{name} | {sug} | {(family, given, m._format_suffix(jr))} | ren={not m._name_findings(sug)}")
+    print(f"{name} | {sug} | behåller={kept} | {(family, given, m._format_suffix(jr))} | ren={not m._name_findings(sug)}")
 PY
 )"
-check "lint: förslagen är giltiga och lintrena" "$(printf '%s\n' \
-  "Harrell, Frank E, Jr. | Harrell, Jr., Frank E | ('Harrell', 'Frank E', 'Jr.') | ren=True" \
-  "Bennett, Frank G., Jr. | Bennett, Jr., Frank G. | ('Bennett', 'Frank G.', 'Jr.') | ren=True" \
-  "Edwards, D. Brent Jr. | Edwards, Jr., D. Brent | ('Edwards', 'D. Brent', 'Jr.') | ren=True" \
-  "Woods Jr., Robert H. | Woods, Jr., Robert H. | ('Woods', 'Robert H.', 'Jr.') | ren=True" \
-  "Clanton, Dan W. Jr. | Clanton, Jr., Dan W. | ('Clanton', 'Dan W.', 'Jr.') | ren=True" \
-  "Waal, Pieter van der | van der Waal, Pieter | ('van der Waal', 'Pieter', '') | ren=True" \
-  "Cruz, Juan de la | de la Cruz, Juan | ('de la Cruz', 'Juan', '') | ren=True" \
-  "Eck, Nees Jan van | van Eck, Nees Jan | ('van Eck', 'Nees Jan', '') | ren=True" \
-  "vanAntwrpen, Jonathan | inget förslag | fynd=['R8']" \
-  "Advance HE | {Advance HE} | literal=True | ren=True" \
-  "{Advance HE} | inget förslag | fynd=[]")" "$out"
+expected="$(cat <<'EOF'
+Harrell, Frank E, Jr. | Harrell, Jr., Frank E | behåller=- | ('Harrell', 'Frank E', 'Jr.') | ren=True
+Bennett, Frank G., Jr. | Bennett, Jr., Frank G. | behåller=- | ('Bennett', 'Frank G.', 'Jr.') | ren=True
+Edwards, D. Brent Jr. | Edwards, Jr., D. Brent | behåller=- | ('Edwards', 'D. Brent', 'Jr.') | ren=True
+Woods Jr., Robert H. | Woods, Jr., Robert H. | behåller=- | ('Woods', 'Robert H.', 'Jr.') | ren=True
+Clanton, Dan W. Jr. | Clanton, Jr., Dan W. | behåller=- | ('Clanton', 'Dan W.', 'Jr.') | ren=True
+M{\"u}ller, Hans, Jr. | M{\"u}ller, Jr., Hans | behåller=True | ('Müller', 'Hans', 'Jr.') | ren=True
+Waal, Pi{\'e}ter van der | van der Waal, Pi{\'e}ter | behåller=True | ('van der Waal', 'Piéter', '') | ren=True
+Cruz, Juan de la | de la Cruz, Juan | behåller=- | ('de la Cruz', 'Juan', '') | ren=True
+Eck, Nees Jan van | van Eck, Nees Jan | behåller=- | ('van Eck', 'Nees Jan', '') | ren=True
+Research \& Development Council | {Research \& Development Council} | literal=True | behåller=True | ren=True
+Advance HE | {Advance HE} | literal=True | behåller=- | ren=True
+{Advance HE} | inget förslag | fynd=[]
+vanAntwrpen, Jonathan | inget förslag | fynd=['R8']
+EOF
+)"
+check "lint: förslagen är råa, giltiga och lintrena" "$expected" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

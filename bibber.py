@@ -2899,17 +2899,27 @@ def _name_segments(name):
 def _bib_name(parts, jr):
     """BibTeX-formen av ett tolkat namn: 'Efternamn, Jr., Förnamn'.
 
-    Förslagen ska vara giltig BibTeX-data som kan sättas in i stället för
-    namnet: en ny lintkörning ska då vara tom."""
-    family = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
-    given = " ".join(safe_latex_to_text(p).strip() for p in parts.first)
-    suffix = _format_suffix(jr)
+    Byggs av namnets råa delar – LaTeX-sekvenser och klamrar orörda – så att
+    förslaget kan sättas in i .bib-filen som det står: `Research \\& Development`
+    får aldrig bli `Research & Development`. En ny lintkörning på förslaget
+    ska vara tom."""
+    family = " ".join(p.strip() for p in parts.von + parts.last)
+    given = " ".join(p.strip() for p in parts.first)
+    suffix = ", ".join(t.strip() for t in jr)
     out = family
     if suffix:
         out += f", {suffix}"
     if given:
         out += f", {given}"
     return out
+
+
+def _particle_chunk(chunk):
+    """Sant om en rå namndel är ett ensamt partikelord utan LaTeX."""
+    text = chunk.strip()
+    if text.startswith("{") and text.endswith("}"):
+        text = text[1:-1].strip()
+    return "\\" not in text and text in _NAME_PARTICLES
 
 
 def _name_findings(name):
@@ -2922,8 +2932,7 @@ def _name_findings(name):
     findings = []
 
     if any(t in _ORG_WORDS for t in _lint_tokens(name)):
-        findings.append(("R1", lab["lint_r1"],
-                         "{" + safe_latex_to_text(name).strip() + "}"))
+        findings.append(("R1", lab["lint_r1"], "{" + name.strip() + "}"))
 
     surname_words = [w for p in parts.von + parts.last
                      for w in safe_latex_to_text(p).split()]
@@ -2937,12 +2946,13 @@ def _name_findings(name):
         findings.append(("R3", lab["lint_r3"], _bib_name(parts, jr)))
 
     given = [w for p in parts.first for w in safe_latex_to_text(p).split()]
-    cut = len(given)
-    while cut > 0 and given[cut - 1] in _NAME_PARTICLES:
+    first_raw = list(parts.first)
+    cut = len(first_raw)
+    while cut > 0 and _particle_chunk(first_raw[cut - 1]):
         cut -= 1
-    if cut < len(given):
-        moved, rest = given[cut:], given[:cut]
-        fixed_parts = dataclasses.replace(parts, first=rest, von=moved + list(parts.von))
+    if cut < len(first_raw):
+        fixed_parts = dataclasses.replace(
+            parts, first=first_raw[:cut], von=first_raw[cut:] + list(parts.von))
         findings.append(("R5", lab["lint_r5"], _bib_name(fixed_parts, jr)))
 
     segs = _name_segments(name)
