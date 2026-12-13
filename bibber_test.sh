@@ -1399,6 +1399,18 @@ cat > "$TMP/suffixpos.bib" <<'EOF'
 @article{SX4, author = {Woods, Robert H.}, title = {Delta}, journal = {J}, year = {2020}}
 @article{SX5, author = {Bennett, Frank G., Jr.}, title = {Epsilon}, journal = {J}, year = {2020}}
 @article{SX6, author = {Bennett, Jr, Frank G.}, title = {Zeta}, journal = {J}, year = {2020}}
+@book{SN1, author = {Prabhupāda, Swami, A. C. Bhaktivedanta}, title = {Alfa}, publisher = {Förlag}, year = {2020}}
+@book{SN2, author = {Govinda, R., Singh, Abhimanyu}, title = {Beta}, publisher = {Förlag}, year = {2020}}
+@book{SN3, author = {Doe, Jane, PhD}, title = {Gamma}, publisher = {Förlag}, year = {2020}}
+@book{SN4, author = {Doe, Jane, IX}, title = {Delta}, publisher = {Förlag}, year = {2020}}
+@book{SN5, author = {Doe, Jane, Jr., MD}, title = {Epsilon}, publisher = {Förlag}, year = {2020}}
+@book{SN6, author = {Li, Ii}, title = {Zeta}, publisher = {Förlag}, year = {2020}}
+@book{SN7, author = {Ii, Kim}, title = {Eta}, publisher = {Förlag}, year = {2020}}
+@book{SN8, author = {Doe, Jr}, title = {Theta}, publisher = {Förlag}, year = {2020}}
+@book{SN9, author = {Doe, Jane, II}, title = {Iota}, publisher = {Förlag}, year = {2020}}
+@book{SN10, author = {Henry IV}, title = {Kappa}, publisher = {Förlag}, year = {2020}}
+@book{SN11, author = {Doe, Ana Ii}, title = {Lambda}, publisher = {Förlag}, year = {2020}}
+@book{SN12, author = {Iv Ana}, title = {My}, publisher = {Förlag}, year = {2020}}
 EOF
 sprun() { "$PY" "$BIBBER" -b "$TMP/suffixpos.bib" "$@" 2>/dev/null; }
 spgrp() { sprun --lang en -k "$1" "$2" | grep -o '([0-9]\{4\}[a-z]\{0,1\})' | tr '\n' ' '; }
@@ -1439,6 +1451,37 @@ for name in ["Harrell, Frank E, Jr.", "Bennett, Frank G., Jr.", "Edwards, D. Bre
 PY
 )"
 check "suffixposition: kortformen" "$(printf '%s\n' "Harrell F, Jr." "Bennett F, Jr." "Edwards D, Jr." "Clanton D, Jr." "Woods R, Jr." "Durham W, Jr." "Witte J, Jr.")" "$out"
+
+# Bara den slutna listans kanoniska former är suffix (skiftlägeskänsligt), och
+# ett ord som är ensamt i sin del flyttas aldrig: okända jr-delar skrivs som de
+# står, som på basen 9550264.
+check "suffixposition: okänd jr-del lämnas som skriven (Prabhupāda)" "Prabhupāda, Swami, A. C. Bhaktivedanta. (2020). *Alfa*. Förlag." "$(sprun --lang sv -k SN1)"
+check "suffixposition: okänd jr-del lämnas som skriven (Govinda)" "Govinda, R., Singh, Abhimanyu. (2020). *Beta*. Förlag." "$(sprun --lang sv -k SN2)"
+check "suffixposition: okänd jr-del lämnas som skriven (PhD)" "Doe, Jane, PhD. (2020). *Gamma*. Förlag." "$(sprun --lang sv -k SN3)"
+check "suffixposition: okänd jr-del lämnas som skriven (IX)" "Doe, Jane, IX. (2020). *Delta*. Förlag." "$(sprun --lang sv -k SN4)"
+check "suffixposition: okänd jr-del lämnas som skriven (MD)" "Doe, Jane, Jr., MD. (2020). *Epsilon*. Förlag." "$(sprun --lang sv -k SN5)"
+check "suffixposition: Ii är ett namn, inte romerska II (Li, Ii)" "Li, I. (2020). *Zeta*. Förlag." "$(sprun --lang sv -k SN6)"
+check "suffixposition: Ii som efternamn lämnas (Ii, Kim)" "Ii, K. (2020). *Eta*. Förlag." "$(sprun --lang sv -k SN7)"
+check "suffixposition: Doe, Jr är Efternamn, Förnamn enligt BibTeX" "Doe, J. (2020). *Theta*. Förlag." "$(sprun --lang sv -k SN8)"
+check "suffixposition: sista kommadel II flyttas" "Doe, J., II. (2020). *Iota*. Förlag." "$(sprun --lang sv -k SN9)"
+check "suffixposition: Henry IV tolkas som BibTeX" "IV, H. (2020). *Kappa*. Förlag." "$(sprun --lang sv -k SN10)"
+check "suffixposition: Doe, Ana Ii (Ii inte suffix)" "Doe, A. I. (2020). *Lambda*. Förlag." "$(sprun --lang sv -k SN11)"
+check "suffixposition: Iv Ana" "Ana, I. (2020). *My*. Förlag." "$(sprun --lang sv -k SN12)"
+
+# Kortformen för okända jr-delar och ensamma delar
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+for name in ["Prabhupāda, Swami, A. C. Bhaktivedanta", "Govinda, R., Singh, Abhimanyu",
+             "Doe, Jane, PhD", "Doe, Jane, IX", "Doe, Jane, Jr., MD", "Li, Ii",
+             "Ii, Kim", "Doe, Jr", "Doe, Jane, II", "Henry IV", "Doe, Ana Ii", "Iv Ana"]:
+    print(m.parse_authors_for_compact({"author": name}))
+PY
+)"
+check "suffixposition: kortformen för okända och ensamma delar" "$(printf '%s\n' "Prabhupāda, Swami, A. C. Bhaktivedanta" "Govinda, R., Singh, Abhimanyu" "Doe, Jane, PhD" "Doe, Jane, IX" "Doe, Jane, Jr., MD" "Li I" "Ii K" "Doe J" "Doe J, II" "IV H" "Doe A" "Ana I")" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

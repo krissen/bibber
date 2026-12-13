@@ -925,12 +925,14 @@ def _unless_author(value, raw_author):
 
 
 _SUFFIX_ROMAN = re.compile(r"^[IVX]+$")
-_SUFFIX_WORDS = ("jr", "sr", "ii", "iii", "iv")
+_SUFFIX_WORDS = ("Jr", "Jr.", "Sr", "Sr.", "II", "III", "IV")
 
 
 def _is_suffix_word(text):
-    """Sant för ett namnsuffix ur den slutna listan: Jr, Sr, II, III, IV."""
-    return text.strip().rstrip(".").strip().casefold() in _SUFFIX_WORDS
+    """Sant för ett namnsuffix i kanonisk form: Jr, Jr., Sr, Sr., II, III, IV.
+
+    Skiftlägeskänsligt: 'Ii' är ett japanskt efternamn, inte romerska siffran II."""
+    return text.strip() in _SUFFIX_WORDS
 
 
 def _parse_name(name):
@@ -941,8 +943,7 @@ def _parse_name(name):
     skrivs sist ('Jane Doe, Jr' → förnamn 'Jr'), så ett avslutande kommalett
     suffix flyttas tillbaka till suffixdelen. Positionsräddningen är en
     tolkning av felskriven data, inte en BibTeX-regel: bara den slutna listan
-    (Jr, Sr, II, III, IV) flyttas, från de positioner där BibTeX läser
-    suffixet som förnamn eller efternamn."""
+    flyttas, och aldrig ett ord som är ensamt i sin del."""
     parts = parse_single_name_into_parts(name, strict=False)
     first = list(parts.first)
     last = list(parts.last)
@@ -955,17 +956,19 @@ def _parse_name(name):
         head, sep, tail = name.rpartition(",")
         if sep and head.strip() and is_suffix(tail):
             sub = parse_single_name_into_parts(head, strict=False)
-            if sub.last:
+            # Bara när huvudet fortfarande är ett helt namn: 'Doe, Jr' är
+            # 'Efternamn, Förnamn' enligt BibTeX, inte ett suffix.
+            if sub.last and sub.first:
                 parts, jr = sub, [tail.strip()]
                 first, last = list(sub.first), list(sub.last)
     # 'Harrell, Frank E, Jr.': BibTeX läste förnamnet som jr och suffixet som förnamn
     if jr and first and is_suffix(first[-1]) and not any(is_suffix(w) for w in jr):
         first, jr = jr, [first[-1]]
-    # 'Edwards, D. Brent Jr.': suffixet sist i förnamnsdelen
-    if not jr and first and is_suffix(first[-1]):
+    # 'Edwards, D. Brent Jr.': suffixet sist i förnamnsdelen, med ett ord kvar
+    if not jr and len(first) > 1 and is_suffix(first[-1]):
         jr = [first.pop()]
-    # 'Woods Jr., Robert H.': suffixet sist i efternamnsdelen
-    if not jr and last and is_suffix(last[-1]):
+    # 'Woods Jr., Robert H.': suffixet sist i efternamnsdelen, med ett ord kvar
+    if not jr and len(last) > 1 and is_suffix(last[-1]):
         jr = [last.pop()]
     return dataclasses.replace(parts, first=first, last=last), jr
 
@@ -976,12 +979,17 @@ def _format_suffix(jr):
     Suffixet står efter initialerna, avskilt med komma (Alexander2026apasuffix:
     'Lastname, A. A., Jr.'). Källan visar bara förkortningen Jr.; romerska
     siffror skrivs utan punkt som i verket (APA2025elementslist: namnet skrivs
-    exakt som i verket)."""
+    exakt som i verket). Tom sträng utan suffix och None när jr-delen inte är
+    en ren suffixlista: BibTeX:s jr-del kan vara ett förnamn, och då skrivs
+    namnet som det står (som på basen)."""
+    if not jr:
+        return ""
+    tokens = [safe_latex_to_text(t).strip() for t in jr]
+    if not all(_is_suffix_word(t) for t in tokens):
+        return None
     out = []
-    for token in jr:
-        text = safe_latex_to_text(token).strip().rstrip(".").strip()
-        if not text:
-            continue
+    for text in tokens:
+        text = text.rstrip(".")
         if not _SUFFIX_ROMAN.match(text):
             text += "."
         out.append(text)
@@ -1024,6 +1032,11 @@ def _person_list(raw, given_first=False):
             continue
         parts, jr = _parse_name(name)
         suffix = _format_suffix(jr)
+        if suffix is None:
+            # En jr-del som inte är en känd suffixlista skrivs som den står,
+            # som på basen: BibTeX:s jr-del kan vara ett förnamn.
+            names.append(safe_latex_to_text(name).strip())
+            continue
         last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
         initials = _initials(parts.first)
         if not last:
@@ -1803,6 +1816,10 @@ def parse_authors_for_compact(entry,semicolon=True):
             continue
         parts, jr = _parse_name(name)
         suffix = _format_suffix(jr)
+        if suffix is None:
+            # Samma som i _person_list: en okänd jr-del skrivs som den står.
+            out.append(safe_latex_to_text(name).strip())
+            continue
         last = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
         given = safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
         if last and given:
