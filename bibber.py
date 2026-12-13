@@ -1693,24 +1693,25 @@ def search_entries(query):
 # 6) Kompakt vy
 # -------------------------------------------------
 def parse_authors_for_compact(entry,semicolon=True):
+    """Kortform för listvyn: 'Efternamn I', med samma BibTeX-namntolkning
+    som _person_list (Patashnik, BibTeXing)."""
     raw= entry.get("author","") or entry.get("editor","")
     out=[]
     for name in _split_names(raw):
-        a= safe_latex_to_text(name)
         if _is_literal_name(name):
-            out.append(a.strip())
+            out.append(safe_latex_to_text(name).strip())
             continue
-        parts= a.split(",")
-        if len(parts)==2:
-            ln= parts[0].strip()
-            fn= parts[1].split()
-            if fn and fn[0]:
-                init= fn[0][0].upper()
-                out.append(f"{ln} {init}")
-            else:
-                out.append(ln)
+        parts= parse_single_name_into_parts(name, strict=False)
+        if parts.jr:
+            # Ingen APA-guide visar suffixets form; namnet lämnas som skrivet.
+            out.append(safe_latex_to_text(name).strip())
+            continue
+        last= " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+        given= safe_latex_to_text(parts.first[0]).strip() if parts.first else ""
+        if last and given:
+            out.append(f"{last} {given[0].upper()}")
         else:
-            out.append(a.strip())
+            out.append(last or safe_latex_to_text(name).strip())
 
     if semicolon:
         return "; ".join(out)

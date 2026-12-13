@@ -684,9 +684,10 @@ m = importlib.util.module_from_spec(spec)
 loader.exec_module(m)
 print(m.parse_authors_for_compact({"author": "{Karlstads universitet, rektorsbeslut} and Niemi, Kristian"}))
 print(m._split_names("Foo} and Bar, Baz"))
+print(m.parse_authors_for_compact({"author": "Jane Doe and van Beethoven, Ludwig"}))
 PY
 )"
-check "kortform" "$(printf '%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']")" "$out"
+check "kortform" "$(printf '%s\n%s\n%s' "Karlstads universitet, rektorsbeslut; Niemi K" "['Foo}', 'Bar, Baz']" "Doe J; van Beethoven L")" "$out"
 
 # --- @article med crossref till @periodical: tidskriftsnamn, bara vitlistade fält
 cat > "$TMP/period.bib" <<'EOF2'
