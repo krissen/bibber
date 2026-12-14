@@ -1053,6 +1053,16 @@ def _initials(given):
     return " ".join(i for i in out if i)
 
 
+def _apa_truncate(names):
+    """19 namn, '…' och det sista när listan har fler än 20 (APA 7).
+
+    Kime2024biblatex320, avsnitt 2.3.3: 'and others' trunkerar listan. Samma
+    trunkering används av utskriften (_person_list) och av sorteringen, så att
+    två verk med samma utskrivna författarled också har samma sorteringsnamn.
+    """
+    return names[:19] + ["..."] + [names[-1]] if len(names) > 20 else names
+
+
 def _person_list(raw, given_first=False):
     """BibTeX-namnlista → APA-namn. Över 20 namn: 19, '...', sista.
 
@@ -1091,7 +1101,7 @@ def _person_list(raw, given_first=False):
         else:
             names.append(f"{last}, {suffix}" if suffix else last)
     if len(names) > 20:
-        names = names[:19] + ["..."] + [names[-1]]
+        names = _apa_truncate(names)
     if has_others:
         names.append(_labels()["etal"])
     return names
@@ -1824,6 +1834,9 @@ def _author_sort_key(entry):
         key = _suffix_title_key(title)
         return (((_sort_text(key), 0, "", ""),), 0, 0, _sort_text(key), key)
     raw_names, has_others = _name_list(raw)
+    # Samma trunkering som _person_list skriver ut (19, '…', sista): annars
+    # kunde två verk med samma led få olika namnnycklar och splittras.
+    raw_names = [name for name in _apa_truncate(raw_names) if name != "..."]
     lead = _author_lead(raw)
     return (tuple(_sort_name_element(name) for name in raw_names),
             1 if has_others else 0, 1 if is_editor else 0,

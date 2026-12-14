@@ -2087,5 +2087,19 @@ matris_cell "år:grupp" "$(printf 'MidGrupp2010\nAr2005\nAr2020a\nAr2020b')" \
 matris_cell "år:titel" "$(printf 'MidTitel2010\nAr2005\nAr2020a\nAr2020b')" \
     -q Ppp -q "Qqq qtitel" -q "Sss xxx" -q "Sss yyy"
 
+# --- H1: sorteringen och ledet använder samma trunkerade namnlista (21 författare)
+gemensam=""
+for i in $(seq -w 1 19); do gemensam="$gemensam Ee$i, A. and"; done
+{
+    printf '@book{BigA, author = {%s Mmm, M. and Zed, Z.}, title = {Zxaa}, year = {2020}}\n' "$gemensam"
+    printf '@book{BigB, author = {%s Ooo, O. and Zed, Z.}, title = {Zxbb}, year = {2020}}\n' "$gemensam"
+    printf '@book{BigC, author = {%s Nnn, N. and Yyy, Y.}, title = {Zxcc}, year = {2020}}\n' "$gemensam"
+} > "$TMP/stor.bib"
+mrun() { "$PY" "$BIBBER" -b "$TMP/stor.bib" "$@" 2>/dev/null; }
+check "21 författare: suffixparet hålls ihop" "$(printf 'BigC\nBigA\nBigB')" \
+    "$(mrun --lang en --key-only -q Zxaa -q Zxbb -q Zxcc)"
+check "21 författare: suffixen intill i ordning" "ok" \
+    "$(mrun --lang en -q Zxaa -q Zxbb -q Zxcc | suffix_ok)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
