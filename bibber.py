@@ -2117,6 +2117,18 @@ def _try_int_year(s):
         return -999999
 
 
+def _entry_year(entry):
+    """Året som sökning och rendering använder: year, annars date[:4].
+
+    Poster med bara date (86 i kallor.bib) hade aldrig ett år som matchade en
+    sifferterm, fast renderingen skriver ut året ur date (parse_year_4chars).
+    """
+    year = (entry.get("year", "") or "").strip()
+    if year:
+        return year
+    return (entry.get("date", "") or "").strip()[:4]
+
+
 def _score_entries(qterms):
     """
     Poängsätter entries utan formatering (snabbt).
@@ -2135,7 +2147,7 @@ def _score_entries(qterms):
         fuzzies = []
         for term in qterms:
             if term.isdigit():
-                y = arr[idx].get("year", "")
+                y = _entry_year(arr[idx])
                 if term == y:
                     ex += 1
                 else:
@@ -2153,7 +2165,7 @@ def _score_entries(qterms):
         scored.append((idx, total))
 
     # Sortera på poäng + år
-    scored.sort(key=lambda x: (x[1], _try_int_year(arr[x[0]].get("year", ""))), reverse=True)
+    scored.sort(key=lambda x: (x[1], _try_int_year(_entry_year(arr[x[0]]))), reverse=True)
     return scored
 
 

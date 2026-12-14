@@ -1916,5 +1916,24 @@ check "debug: -d blandar inte in sig i --key-only" "Dr2021" \
 contains "debug: utskriften går till stderr" "[DEBUG]" "$(cat "$TMP/e")"
 lacks "debug: inget debug i stdout" "[DEBUG]" "$(cat "$TMP/o")"
 
+# --- D1: året härleds ur date när year saknas, både i poängsättning och exakthet
+cat > "$TMP/dateonly.bib" <<'EOF'
+@book{DateOnly, author = {Datum, Dan}, title = {Endast datum}, date = {2015-05}}
+EOF
+out="$("$PY" - "$BIBBER" "$TMP/dateonly.bib" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+m.load_bibtex([sys.argv[2]])
+m.LANGUAGE = "sv"
+scored = dict(m._score_entries(["2015"]))
+idx = next(i for i, e in enumerate(m.bib_data.values()) if e.get("date") == "2015-05")
+print(scored[idx])
+PY
+)"
+check "date utan year räknas som år i poängsättningen" "100.0" "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
