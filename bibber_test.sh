@@ -1784,5 +1784,74 @@ PY
 expected="$(printf '%s\n%s' "[1] 100.0% | Nyckel2024 | Efternamn, E | 2024 | En titel" "60 True")"
 check "kompaktvyn: nyckeln syns och överlever trunkering" "$expected" "$out"
 
+# --- -i/--no-interactive: felkombinationer
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -i --no-interactive </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i med --no-interactive" "2" "$rc"
+contains "interaktion: -i/--no-interactive-meddelandet" \
+    "-i och --no-interactive kan inte kombineras." "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --no-interactive -q A </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: --no-interactive utan flersökning" "2" "$rc"
+contains "interaktion: flersökningskravet" \
+    "kan bara användas med flera sökningar" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -i </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i utan terminal" "2" "$rc"
+contains "interaktion: terminalkravet" "-i kräver en terminal." "$(cat "$TMP/e")"
+
+# --- Väljaren: val, överhopp, omläsning och EOF utan TTY (injicerad inmatning)
+out="$("$PY" - "$BIBBER" <<'PY'
+import contextlib, importlib.machinery, importlib.util, io, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+cands = [{"idx": i, "key": f"K{i}", "score": 100.0 - i, "authors": "E, F",
+          "year": "2020", "title": f"T{i}"} for i in range(3)]
+
+def pick(ask):
+    with contextlib.redirect_stderr(io.StringIO()):
+        chosen = m.pick_candidate("sök", cands, ask=ask)
+    return chosen["key"] if chosen else None
+
+print(pick(lambda: "2"))
+print(pick(lambda: "s"))
+print(pick(lambda: ""))
+seq = iter(["x", "9", "1"])
+print(pick(lambda: next(seq)))
+def eof():
+    raise EOFError
+print(pick(eof))
+PY
+)"
+expected="$(printf '%s\n%s\n%s\n%s\n%s' K1 None None K0 None)"
+check "väljaren: val, överhopp och omläsning" "$expected" "$out"
+
+# --- Väljaren kopplad till flersökningen (can_ask utan TTY, injicerad ask)
+out="$("$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
+import contextlib, importlib.machinery, importlib.util, io, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+m.load_bibtex([sys.argv[2]])
+m.LANGUAGE = "sv"
+answers = iter(["2"])
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+    rc = m.search_multiple(["Skolverket 2025 Läroplan", "Toleransens altare"],
+                           can_ask=True, ask=lambda: next(answers))
+print(rc, "Verbum" in buf.getvalue())
+with contextlib.redirect_stdout(buf := io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rc = m.search_multiple(["Skolverket 2025 Läroplan"], can_ask=True, ask=lambda: "s")
+print(rc, buf.getvalue() == "")
+answers = iter(["1"])
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rc = m.search_multiple(["Toleransens altare"], can_ask=True, ask_all=True,
+                           ask=lambda: next(answers))
+print(rc)
+PY
+)"
+expected="$(printf '%s\n%s\n%s' "0 True" "1 True" "0")"
+check "väljaren: vald kandidat, överhopp och -i för säker sökning" "$expected" "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

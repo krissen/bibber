@@ -353,6 +353,11 @@ Interaktiva kommandon:
                         help="Icke-interaktivt: ge första träffen och avsluta (genväg för -n1)")
     parser.add_argument("-n", "--num", type=int, metavar="N",
                         help="Icke-interaktivt: visa N bästa träffar och avsluta")
+    parser.add_argument("-i", "--interactive", action="store_true",
+                        help="Fråga om alla sökningar vid flersökning, även säkra")
+    parser.add_argument("--no-interactive", action="store_true",
+                        help="Hoppa över osäkra sökningar i stället för att fråga "
+                             "(även på en terminal)")
     parser.add_argument("-V", "--version", action=_VersionAction,
                         help="Visa version och avsluta (x.y.z på en release, "
                              "x.y.z+commit annars)")
@@ -1860,17 +1865,21 @@ def _top_matches(query_terms, limit):
     return _search_and_score_entries(qterms, limit=limit)
 
 
-def search_multiple(queries, output_format="apa"):
+def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False, ask=None):
     """Bygger en APA-sorterad referenslista ur flera sökningar (#38).
 
     Varje sökning väljer sin bästa träff. En osäker sökning (se _uncertain)
-    hoppas över med en varning på stderr. Två sökningar som pekar på samma
-    post skrivs en gång. Listan sorteras som en APA 7-referenslista (se
-    _reference_sort_key) och får årssuffix som -k.
+    avgörs interaktivt om can_ask är sant, annars hoppas den över med en
+    varning på stderr. Två sökningar som pekar på samma post skrivs en gång.
+    Listan sorteras som en APA 7-referenslista (se _reference_sort_key) och
+    får årssuffix som -k.
 
     Args:
         queries: lista av sökningar (strängar, redan delade på '|')
         output_format: 'apa' eller 'bib'
+        can_ask: interaktion är möjlig (TTY och inte --no-interactive)
+        ask_all: fråga om alla sökningar, även de säkra (-i)
+        ask: väljarens inläsare (se pick_candidate); None = terminalen
 
     Returns:
         Exitkoden: 0 om listan är komplett, 1 om någon sökning hoppades över.
@@ -1878,7 +1887,8 @@ def search_multiple(queries, output_format="apa"):
     found = []
     seen = set()
     skipped = 0
-    for query in queries:
+    total = len(queries)
+    for number, query in enumerate(queries, 1):
         qterms = _query_terms([query])
         scored = _score_entries(qterms)
         if not scored:
@@ -1887,14 +1897,21 @@ def search_multiple(queries, output_format="apa"):
             skipped += 1
             continue
         candidates = _format_scored_entries(scored, limit=5)
-        if _uncertain(qterms, scored):
-            cand_keys = ", ".join(c["key"] for c in candidates)
-            print(_msg(f"Osäker sökning hoppades över: {query} (kandidater: {cand_keys})",
-                       f"Uncertain query skipped: {query} (candidates: {cand_keys})"),
-                  file=sys.stderr)
-            skipped += 1
-            continue
-        key = candidates[0]["key"]
+        chosen = None
+        if (ask_all and can_ask) or _uncertain(qterms, scored):
+            if can_ask:
+                chosen = pick_candidate(query, candidates, ask=ask,
+                                        number=number, total=total)
+            if chosen is None:
+                cand_keys = ", ".join(c["key"] for c in candidates)
+                print(_msg(f"Osäker sökning hoppades över: {query} (kandidater: {cand_keys})",
+                           f"Uncertain query skipped: {query} (candidates: {cand_keys})"),
+                      file=sys.stderr)
+                skipped += 1
+                continue
+        else:
+            chosen = candidates[0]
+        key = chosen["key"]
         if key in seen:
             continue
         seen.add(key)
@@ -2563,6 +2580,53 @@ def search_entries_compact(query, max_results=10):
 # -------------------------------------------------
 # 8) Interaktiv
 # -------------------------------------------------
+def pick_candidate(query, candidates, ask=None, number=None, total=None):
+    """Låter användaren välja bland kandidaterna till en osäker sökning (#38).
+
+    Sökningen och kandidaterna skrivs till stderr (stdout är listan) som
+    kompakta rader med nyckel, och svaret läses med ask, en funktion utan
+    argument som returnerar en sträng. Default är input(), alltså
+    terminalen; ett test skickar in en egen funktion och behöver ingen TTY.
+    Tom rad eller 's' hoppar över, liksom EOF och Ctrl-C; ett nummer utanför
+    listan frågar om.
+
+    Args:
+        query: sökningen som är osäker
+        candidates: lista ur _format_scored_entries (med 'key' och 'idx')
+        ask: inläsaren; None = input
+        number, total: sökningens plats i raden av sökningar, för rubriken
+
+    Returns:
+        Den valda kandidaten, eller None för att hoppa över sökningen.
+    """
+    if ask is None:
+        ask = input
+    if number is not None and total is not None:
+        head = _msg(f"Osäker sökning {number} av {total}: {query}",
+                    f"Uncertain query {number} of {total}: {query}")
+    else:
+        head = _msg(f"Osäker sökning: {query}", f"Uncertain query: {query}")
+    print(head, file=sys.stderr)
+    for i, cand in enumerate(candidates, 1):
+        print(build_compact_line(index=i, score=cand["score"], key=cand["key"],
+                                 authors=cand["authors"], year=cand["year"],
+                                 title=cand["title"], query_terms=[],
+                                 max_len=COMPACT_MAX_CHARS), file=sys.stderr)
+    prompt = _msg(f"Välj 1-{len(candidates)}, s för att hoppa över > ",
+                  f"Choose 1-{len(candidates)}, s to skip > ")
+    while True:
+        print(prompt, end="", file=sys.stderr)
+        try:
+            answer = ask().strip().casefold()
+        except (EOFError, KeyboardInterrupt):
+            print(file=sys.stderr)
+            return None
+        if answer in ("", "s"):
+            return None
+        if answer.isdigit() and 1 <= int(answer) <= len(candidates):
+            return candidates[int(answer) - 1]
+
+
 def build_compact_tokens(results, query_terms, selected_index):
     """
     Returnerar en lista av (style_str, text)-tupler.
@@ -3372,6 +3436,19 @@ def main():
                    "-1/-n cannot be used with several queries; each query gives its best hit."),
               file=sys.stderr)
         sys.exit(2)
+    if args.interactive and args.no_interactive:
+        print(_msg("-i och --no-interactive kan inte kombineras.",
+                   "-i and --no-interactive cannot be combined."), file=sys.stderr)
+        sys.exit(2)
+    if (args.interactive or args.no_interactive) and not multi_query:
+        print(_msg("-i/--no-interactive kan bara användas med flera sökningar.",
+                   "-i/--no-interactive can only be used with several queries."),
+              file=sys.stderr)
+        sys.exit(2)
+    if args.interactive and not sys.stdin.isatty():
+        print(_msg("-i kräver en terminal.", "-i requires a terminal."),
+              file=sys.stderr)
+        sys.exit(2)
 
     # Lintläge: varna för misstänkta namn, skriv inga referenser.
     if args.lint:
@@ -3391,7 +3468,9 @@ def main():
         if not bib_data:
             print(_msg("Ingen data laddad.", "No data loaded."), file=sys.stderr)
             sys.exit(1)
-        sys.exit(search_multiple(queries, args.format))
+        can_ask = sys.stdin.isatty() and not args.no_interactive
+        sys.exit(search_multiple(queries, args.format, can_ask=can_ask,
+                                 ask_all=args.interactive))
 
     # Auto-fallback: utan TTY skulle prompt_toolkit-TUI:n crasha i asyncio.run.
     if not sys.stdout.isatty() and not args.key and not args.one and args.num is None:
