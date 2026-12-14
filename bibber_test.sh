@@ -1783,13 +1783,13 @@ cases = [
 for lang in ("sv", "en"):
     m.LANGUAGE = lang
     print(lang, " ".join(
-        f"{label}={str(m._author_sort_key(e)).replace(chr(92) + 'x7f', '^')}"
+        f"{label}={str(m._author_sort_key(e)[0]).replace(chr(92) + 'x7f', '^')}"
         for label, e in cases))
 PY
 )"
 expected="$(cat <<'EOF'
-sv partikel=(('beethoven', 'l.', 1),) de=(('de la cruz', 'j.', 0),) å=(('^0sberg', 'a.', 0),) ö=(('^3berg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ybel', 'u.', 0),) ø=(('^4berg', 'o.', 0),) æ=(('^2beltoft', 'b.', 0),) œ=(('^5uvre', 'c.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
-en partikel=(('von beethoven', 'l.', 0),) de=(('de la cruz', 'j.', 0),) å=(('asberg', 'a.', 0),) ö=(('oberg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ubel', 'u.', 0),) ø=(('oberg', 'o.', 0),) æ=(('aebeltoft', 'b.', 0),) œ=(('oeuvre', 'c.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
+sv partikel=(('beethoven', 1, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('^0sberg', 0, 'a.', ''),) ö=(('^3berg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ybel', 0, 'u.', ''),) ø=(('^4berg', 0, 'o.', ''),) æ=(('^2beltoft', 0, 'b.', ''),) œ=(('^5uvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
+en partikel=(('von beethoven', 0, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('asberg', 0, 'a.', ''),) ö=(('oberg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ubel', 0, 'u.', ''),) ø=(('oberg', 0, 'o.', ''),) æ=(('aebeltoft', 0, 'b.', ''),) œ=(('oeuvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
 EOF
 )"
 check "sortering: partiklar, diakriter och personer sv/en" "$expected" "$out"
@@ -1980,6 +1980,59 @@ check "date utan year räknas som år i poängsättningen" "$(printf '%s\n%s' 10
     -q "Toleransens altare" </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
 check "date utan year är inte osäker" "0" "$rc"
 contains "date utan year står kvar i listan" "Senare kapitel" "$(cat "$TMP/o")"
+
+# --- A1: sortering och årssuffix delar författaridentitet (invariantmatris)
+cat > "$TMP/matris.bib" <<'EOF'
+@book{MidAaa, author = {Smith, John}, title = {Aaa}, year = {2020}}
+@book{MidCcc, author = {Smith, John}, title = {Ccc}, year = {2020}}
+@book{MidEnsam, author = {Smith, John}, title = {Bbb qensam}, year = {2020}}
+@book{MidMed, author = {Smith, John and Doe, Anna}, title = {Bbb qmed}, year = {2020}}
+@book{MidEtal, author = {Smith, John and others}, title = {Bbb qetal}, year = {2020}}
+@book{MidEtal2019, author = {Smith, John and others}, title = {Nnn tidigare}, year = {2019}}
+@book{MidRed, editor = {Smith, John}, title = {Bbb qred}, year = {2020}}
+@book{MidJr, author = {Smith, John, Jr.}, title = {Bbb qjr}, year = {2020}}
+@book{MidDia, author = {Smíth, John}, title = {Bbb qdia}, year = {2020}}
+@book{MidVon, author = {von Smith, John}, title = {Bbb qvon}, year = {2020}}
+@book{MidAnna, author = {Smith, Anna}, title = {Bbb qanna}, year = {2020}}
+@book{MidGrupp, author = {{Skolverket}}, title = {Bbb qgrupp}, year = {2020}}
+@book{MidTitel, title = {Bbb qtitel}, year = {2020}}
+EOF
+mrun() { "$PY" "$BIBBER" -b "$TMP/matris.bib" "$@" 2>/dev/null; }
+suffix_ok() { # referensrader -> ok om suffixraderna (a, b, ...) ligger intill i ordning
+    grep -v '^$' | awk '/\(2020[a-z]\)/ {
+        i = index($0, "(2020")
+        bokstav = substr($0, i + 5, 1)
+        if (sist && (NR != sist + 1 || bokstav <= forra)) fel = 1
+        sist = NR; forra = bokstav; n++
+    }
+    END { print (fel || n < 2) ? "fel" : "ok" }'
+}
+matris_cell() { # form, sökord, förväntade nycklar
+    local form="$1" ord="$2" expected="$3" lang
+    for lang in sv en; do
+        check "matris $lang $form: listan" "$expected" \
+            "$(mrun --lang "$lang" --key-only -q Aaa -q "Bbb $ord" -q Ccc)"
+        check "matris $lang $form: suffixen intill i ordning" "ok" \
+            "$(mrun --lang "$lang" -q Aaa -q "Bbb $ord" -q Ccc | suffix_ok)"
+    done
+}
+matris_cell ensam qensam "$(printf 'MidAaa\nMidEnsam\nMidCcc')"
+matris_cell medförfattare qmed "$(printf 'MidAaa\nMidCcc\nMidMed')"
+matris_cell etal qetal "$(printf 'MidAaa\nMidCcc\nMidEtal')"
+matris_cell redaktör qred "$(printf 'MidAaa\nMidCcc\nMidRed')"
+matris_cell jr qjr "$(printf 'MidAaa\nMidCcc\nMidJr')"
+matris_cell diakrit qdia "$(printf 'MidAaa\nMidCcc\nMidDia')"
+matris_cell partikel qvon "$(printf 'MidAaa\nMidCcc\nMidVon')"
+matris_cell initialer qanna "$(printf 'MidAnna\nMidAaa\nMidCcc')"
+matris_cell grupp qgrupp "$(printf 'MidGrupp\nMidAaa\nMidCcc')"
+matris_cell titel qtitel "$(printf 'MidTitel\nMidAaa\nMidCcc')"
+for lang in sv en; do
+    check "matris $lang etal 2019: ensam författare först" \
+        "$(printf 'MidAaa\nMidCcc\nMidEtal2019')" \
+        "$(mrun --lang "$lang" --key-only -q Aaa -q "Nnn tidigare" -q Ccc)"
+    check "matris $lang etal 2019: suffixen intill i ordning" "ok" \
+        "$(mrun --lang "$lang" -q Aaa -q "Nnn tidigare" -q Ccc | suffix_ok)"
+done
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

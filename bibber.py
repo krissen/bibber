@@ -1565,30 +1565,23 @@ def _suffix_letters(n):
 
 
 def _suffix_group_key(entry):
-    """Grupp för årssuffix: (författarlista, redaktörsflagga, år), eller None.
+    """Grupp för årssuffix: (författaridentitet, år), eller None.
 
-    Gruppnyckeln är författarledet som det skrivs ut (_author_lead), inte
-    BibTeX-strängen: klammer, LaTeX-escapes och blanksteg som inte syns i
-    utskriften ska inte skilja två verk åt.
+    Identiteten är den gemensamma (_author_identity): samma post räknas som
+    "samma författare" i sorteringen och i suffixen, så en post från en annan
+    grupp kan aldrig hamna mellan 2020a och 2020b.
     Verk av samma författare, eller samma grupp av författare i samma
     ordning, med samma år får suffix (PurdueOWLndapa7authors s. 5, "Two or
     more works by the same author in the same year"; LUB2026apa7anotherlanguage
-    visar Ljungberg (2002a) och (2002b)). Verk utan författare och
-    redaktör, och verk utan år (n.d.), grupperas inte: för n.d.-a står
-    ingen regel i de APA-guider biblioteket har. I ett kapitel är `editor`
-    bokens redaktör och räknas inte som upphovsman, som i generate_apa.
+    visar Ljungberg (2002a) och (2002b)). Verk utan upphovsman, och verk utan
+    år (n.d.), grupperas inte: för n.d.-a står ingen regel i de APA-guider
+    biblioteket har.
     """
-    is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
-    raw_author = entry.get("author", "")
-    if not is_chapter and not raw_author:
-        raw_author = entry.get("editor", "")
-        is_editor = bool(raw_author)
-    else:
-        is_editor = False
-    yr = entry.get("year", "") or entry.get("date", "")[:4]
-    if not raw_author.strip() or not yr.strip():
+    identity = _author_identity(entry)
+    yr = _entry_year(entry).strip()
+    if identity is None or not yr:
         return None
-    return (_author_lead(raw_author), is_editor, yr.strip())
+    return (identity, yr)
 
 
 # BibTeX-månader: siffra, tremånadersmakro (jan, feb, mar, …) eller fullt
@@ -1751,7 +1744,7 @@ def _sort_surname(surname):
 
 
 def _sort_name_element(raw_name):
-    """Ett namns plats i sorteringen: (efternamn, initialer, prefix).
+    """Ett namns plats i sorteringen: (efternamn, initialer, prefix, suffix).
 
     Efternamnet sorteras med _sort_surname (sv tar bort af/van/von, se
     SOU1965_36 nedan). Initialerna skiljer personer med samma efternamn:
@@ -1760,38 +1753,77 @@ def _sort_name_element(raw_name):
     surname you sort the reference according to first initial." Prefixet är
     en brytflagga sist: ett namn med prefix sorteras efter samma namn utan
     (SOU1965_36: "placerade efter lika namn utan prefix"), men initialerna
-    skiljer olika personer först. Ett klamrat gruppnamn sorteras helt --
-    kommatecknet i {Skolverket, Sverige} klipps inte.
+    skiljer olika personer först. Suffixet (Jr., III) står efter initialerna,
+    som i utskriften (Alexander2026apasuffix). Ett klamrat gruppnamn sorteras
+    helt -- kommatecknet i {Skolverket, Sverige} klipps inte.
     """
     if _is_literal_name(raw_name):
-        return (_sort_text(safe_latex_to_text(raw_name).strip()), "", 0)
-    parts, _jr = _parse_name(raw_name)
+        return (_sort_text(safe_latex_to_text(raw_name).strip()), 0, "", "")
+    parts, jr = _parse_name(raw_name)
     surname = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
     stripped = _sort_surname(surname)
-    return (_sort_text(stripped), _sort_text(_initials(parts.first)),
-            1 if stripped != surname else 0)
+    jr_text = _format_suffix(jr)
+    if jr_text is None:
+        jr_text = " ".join(safe_latex_to_text(p).strip() for p in jr)
+    return (_sort_text(stripped), 1 if stripped != surname else 0,
+            _sort_text(_initials(parts.first)), _sort_text(jr_text))
+
+
+def _author_element(entry):
+    """(rått namn, redaktörsflagga) för en post.
+
+    Författaren; annars redaktören, utom i ett kapitel där `editor` är
+    bokens redaktör och inte upphovsman (som i generate_apa).
+    """
+    is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
+    raw = entry.get("author", "")
+    if not is_chapter and not raw.strip():
+        raw = entry.get("editor", "")
+        return raw, bool(raw.strip())
+    return raw, False
+
+
+def _author_identity(entry):
+    """Författaridentiteten som sortering och årssuffix delar, eller None.
+
+    (utskrivet författarled, redaktörsflagga): exakt det som skiljer två
+    suffixgrupper åt. Sorteringens första led är identitetens sorteringsform,
+    med identitetstexten som sista brytning, så två identiteter som viks ihop
+    i sorteringen ('Smíth'/'Smith') aldrig kan blandas. None när posten
+    saknar upphovsman (titeln står då på författarplatsen).
+    """
+    raw, is_editor = _author_element(entry)
+    if not raw.strip():
+        return None
+    return (_author_lead(raw), is_editor)
 
 
 def _author_sort_key(entry):
-    """Författardelen av sorteringsnyckeln: en tuple av (efternamn, initialer, prefix).
+    """Sorteringsformen av författaridentiteten (#38).
 
-    Namnen tas ur BibTeX:s namnregler (_parse_name), så partiklar ingår i
-    efternamnet och kollektiva namn sorteras hela. I ett kapitel är editor
-    bokens redaktör och räknas inte som upphovsman (som _suffix_group_key).
+    (namn, has_others, redaktör, identitetstext):
+      * namn: en tuple per författare, se _sort_name_element,
+      * has_others: 1 för 'and others', så att en ensam författare kommer
+        före samma förstaförfattare med medförfattare (PurdueOWLndapa7authors:
+        "When an author appears both as a sole author and ... as the first
+        author of a group, list the one-author entries first"),
+      * redaktör: 0/1, skiljer annars identiska författarled,
+      * identitetstext: det utskrivna ledet vikt, som sista brytning.
     Utan författare och redaktör står titeln på författarplatsen
     (PurdueOWLndapa7authors), utan inledande a/an/the
     (McAdoo2022apaalphabetize).
     """
-    entrytype = entry.get("entrytype", "").lower()
-    raw = entry.get("author", "")
-    if not raw and entrytype not in ("incollection", "inbook"):
-        raw = entry.get("editor", "")
+    raw, is_editor = _author_element(entry)
     if not raw.strip():
         title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
         title = safe_latex_to_text(title).replace("{", "").replace("}", "")
-        return ((_sort_text(_suffix_title_key(title)), "", 0),)
-    raw_names, _has_others = _name_list(raw)
-    return tuple(_sort_name_element(name) for name in raw_names)
+        key = _suffix_title_key(title)
+        return (((_sort_text(key), 0, "", ""),), 0, 0, _sort_text(key), key)
+    raw_names, has_others = _name_list(raw)
+    lead = _author_lead(raw)
+    return (tuple(_sort_name_element(name) for name in raw_names),
+            1 if has_others else 0, 1 if is_editor else 0,
+            _sort_text(lead), lead)
 
 
 def _reference_sort_key(entry):
