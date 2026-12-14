@@ -221,7 +221,7 @@ NO_TRANSLATION_KEYS = set()
 COMPACT_MAX_CHARS = 95  # hård max-längd i kompakt vy
 CACHE_KEEP = 5  # antal cachefiler (bib-kombinationer/versioner) som sparas
 CACHE_TMP_MAX_AGE = 600  # sekunder; json.dump av 2,7 MB tog 0,02 s (mätt 2026-11-28), så marginalen är stor
-CACHE_VERSION = "5"  # Bump vid ändringar i cache-format (3: sökindex, 4: crossref-arv, 5: fältnamn med små bokstäver)
+CACHE_VERSION = "6"  # Bump vid ändringar i cache-format (3: sökindex, 4: crossref-arv, 5: fältnamn med små bokstäver, 6: NFC-normaliserat sökindex)
 
 # -------------------------------------------------
 # Argument-parsning
@@ -575,7 +575,8 @@ def _build_search_index(entries):
         t = safe_latex_to_text(e.get("title", ""))
         a = safe_latex_to_text(e.get("author", e.get("editor", "Unknown")))
         j = safe_latex_to_text(e.get("journaltitle", e.get("journal", e.get("booktitle", ""))))
-        combined = f"{t} {a} {j}".lower()
+        # NFC: sökningen normaliseras också, så NFC och NFD ger samma träff.
+        combined = unicodedata.normalize("NFC", f"{t} {a} {j}").lower()
         search_index.append(combined)
     return search_index
 
@@ -1735,8 +1736,12 @@ def _sort_text(text):
     ignoreras när basbokstäverna skiljer sig), och æ/œ/ø skrivs som ae/oe/o.
     sv: å ä æ ö ø œ efter z i den ordningen och ü som y, resten som en
     (CLDR2026collationsv, se _SV_AFTER_Z).
+
+    Texten normaliseras till NFC först: "Å" (NFC) och "A" + ring (NFD) är
+    samma tecken, och utan normaliseringen träffar bara den sammansatta formen
+    _SV_AFTER_Z (Unicode kanoniskt ekvivalenta sekvenser).
     """
-    text = text.casefold()
+    text = unicodedata.normalize("NFC", text.casefold())
     if LANGUAGE == "sv":
         text = text.replace("ü", "y")
         text = "".join(_SV_MARK + str(_SV_AFTER_Z[c]) if c in _SV_AFTER_Z else c
@@ -1820,7 +1825,9 @@ def _author_identity(entry):
     raw, is_editor = _author_element(entry)
     if not raw.strip():
         return None
-    return (_author_lead(raw), is_editor)
+    # NFC: identiteten jämförs för likhet, och kanoniskt ekvivalenta led ska
+    # ge samma grupp (och samma sortering).
+    return (unicodedata.normalize("NFC", _author_lead(raw)), is_editor)
 
 
 def _author_sort_key(entry):
@@ -1848,7 +1855,7 @@ def _author_sort_key(entry):
     # Samma trunkering som _person_list skriver ut (19, '…', sista): annars
     # kunde två verk med samma led få olika namnnycklar och splittras.
     raw_names = [name for name in _apa_truncate(raw_names) if name != "..."]
-    lead = _author_lead(raw)
+    lead = unicodedata.normalize("NFC", _author_lead(raw))
     return (tuple(_sort_name_element(name) for name in raw_names),
             1 if has_others else 0, 1 if is_editor else 0,
             _sort_text(lead), lead)
@@ -1900,8 +1907,12 @@ def _query_terms(query_parts):
     argument; utan delningen blev den en enda term och träffarna
     orelaterade (#38). Samma regel som den interaktiva shellen, som redan
     delar på blanksteg, så citerad och oseparerad form ger samma resultat.
+    Termerna normaliseras till NFC, så att en sökning skriven i NFD matchar
+    sökindexet (som också är NFC).
     """
-    return [term for part in query_parts for term in part.lower().split()]
+    return [term
+            for part in query_parts
+            for term in unicodedata.normalize("NFC", part).lower().split()]
 
 
 def _split_queries(query_parts):

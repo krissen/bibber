@@ -2120,5 +2120,43 @@ check "21 författare: suffixparet hålls ihop" "$(printf 'BigC\nBigA\nBigB')" \
 check "21 författare: suffixen intill i ordning" "ok" \
     "$(mrun --lang en -q Zxaa -q Zxbb -q Zxcc | suffix_ok)"
 
+# --- NFC/NFD: samma ordning, suffix och träff för båda formerna (#8 punkt 1)
+cat > "$TMP/norm.bib" <<'EOF'
+@book{NormA, author = {Tore, Tove}, title = {Ångest zqxn1}, year = {2020}}
+@book{NormB, author = {Tore, Tove}, title = {Zebra zqxn2}, year = {2020}}
+@book{NormC, author = {Tore, Tove}, title = {Éclair zqxn3}, year = {2020}}
+@book{NormD, author = {Åberg, Anna}, title = {Zqxn4}, year = {2020}}
+@book{NormE, author = {Åberg, Anna}, title = {Zqxn5}, year = {2020}}
+EOF
+# NormE skrivs i NFD medan NormD är NFC: samma författare, kanoniskt ekvivalenta
+"$PY" - "$TMP/norm.bib" <<'PY'
+import sys, unicodedata
+p = sys.argv[1]
+s = open(p).read()
+i = s.rindex("Åberg")
+open(p, "w").write(s[:i] + unicodedata.normalize("NFD", s[i:]))
+PY
+"$PY" -c 'import sys, unicodedata; open(sys.argv[2], "w").write(unicodedata.normalize("NFD", open(sys.argv[1]).read()))' \
+    "$TMP/norm.bib" "$TMP/norm_nfd.bib"
+nrun() { local fil="$1"; shift; "$PY" "$BIBBER" -b "$fil" "$@" 2>/dev/null; }
+check "NFC/NFD sv: NFC-biblioteket" "$(printf 'NormC\nNormB\nNormA')" \
+    "$(nrun "$TMP/norm.bib" --lang sv --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD sv: NFD-biblioteket ger samma" "$(printf 'NormC\nNormB\nNormA')" \
+    "$(nrun "$TMP/norm_nfd.bib" --lang sv --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD en: NFC-biblioteket" "$(printf 'NormA\nNormC\nNormB')" \
+    "$(nrun "$TMP/norm.bib" --lang en --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD en: NFD-biblioteket ger samma" "$(printf 'NormA\nNormC\nNormB')" \
+    "$(nrun "$TMP/norm_nfd.bib" --lang en --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD: samma författare i NFC och NFD får ett suffixpar" "ok" \
+    "$(nrun "$TMP/norm.bib" --lang sv -q zqxn4 -q zqxn5 | suffix_ok)"
+nfd_angest="$("$PY" -c 'import unicodedata; print(unicodedata.normalize("NFD", "Ångest"))')"
+"$PY" "$BIBBER" -b "$TMP/norm.bib" --lang sv -q "$nfd_angest zqxn1" -q "Zebra zqxn2" \
+    </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "NFC/NFD: NFD-sökning mot NFC-biblioteket är säker" "0" "$rc"
+contains "NFC/NFD: NFD-sökning träffar rätt" "Ångest" "$(cat "$TMP/o")"
+"$PY" "$BIBBER" -b "$TMP/norm_nfd.bib" --lang sv -q "Ångest zqxn1" -q "Zebra zqxn2" \
+    </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "NFC/NFD: NFC-sökning mot NFD-biblioteket är säker" "0" "$rc"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
