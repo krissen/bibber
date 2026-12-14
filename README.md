@@ -80,6 +80,8 @@ bibber -q A -q B --key-only | bibber --keys -
 
 The compact `sc` view of the interactive mode also shows the key.
 
+In the interactive mode, `nyckel <index>` (Swedish) or `key <index>` (English) copies the citekey of the hit at `<index>` in the last list shown, next to `kopiera`/`copy`, which copies the formatted reference; in the compact list view, `k` copies the citekey of the selected hit and Enter still copies the reference, except while the `/` filter is active, where `k` is filter text. The confirmation says whether a reference or a key was copied.
+
 ### Lint
 
 `--lint` reads the same `.bib` sources as a normal run but prints warnings about
