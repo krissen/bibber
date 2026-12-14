@@ -3528,8 +3528,9 @@ def main():
     # -k/--keys gäller en nyckellista, inte sökningar; flersökning kan komma
     # både från -q och från |, så kontrollen sker efter delningen.
     if args.key and (args.queries or multi_query):
-        print(_msg("-q kan inte kombineras med -k.",
-                   "-q cannot be combined with -k."), file=sys.stderr)
+        print(_msg("Flera sökningar (-q eller |) kan inte kombineras med -k.",
+                   "Several queries (-q or |) cannot be combined with -k."),
+              file=sys.stderr)
         sys.exit(2)
     if multi_query and (args.one or args.num is not None):
         print(_msg("-1/-n kan inte användas med flera sökningar; varje sökning ger sin bästa träff.",

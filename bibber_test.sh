@@ -1706,7 +1706,7 @@ check "flersökning: -1 med flera sökningar är ett fel" "2" "$rc"
 contains "flersökning: felmeddelandet" "kan inte användas med flera sökningar" "$(cat "$TMP/e")"
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -k Org2025 >/dev/null 2>"$TMP/e"; rc=$?
 check "flersökning: -q med -k är ett fel" "2" "$rc"
-contains "flersökning: -q/-k-meddelandet" "-q kan inte kombineras med -k." "$(cat "$TMP/e")"
+contains "flersökning: -q/-k-meddelandet" "Flera sökningar (-q eller |) kan inte kombineras med -k." "$(cat "$TMP/e")"
 
 # --- Varje felkombination gäller för båda sökformsätten: -q och positionell |
 felkombination() { # namn, förväntat meddelande, flaggor...
@@ -1723,7 +1723,7 @@ felkombination() { # namn, förväntat meddelande, flaggor...
 }
 felkombination "-1" "kan inte användas med flera sökningar" -1
 felkombination "-n" "kan inte användas med flera sökningar" -n 2
-felkombination "-k" "-q kan inte kombineras med -k." -k Org2025
+felkombination "-k" "Flera sökningar (-q eller |) kan inte kombineras med -k." -k Org2025
 felkombination "--key-only med -k" "--key-only kan inte kombineras med -k." \
     --key-only -k Org2025
 felkombination "--key-only med -f bib" "--key-only kan inte kombineras med -f bib." \
