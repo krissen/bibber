@@ -36,13 +36,12 @@ författare och år räknas därför som miss respektive fångad även när de �
 import os
 import random
 import sys
-import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("BIBBER_CACHE_DIR", os.path.join(ROOT, ".grunt-tmp", "cache"))
 sys.path.insert(0, ROOT)
 
-import bibber  # noqa: E402
+import bibber
 
 SEED = 38
 N_CONSTRUCTED = 60
