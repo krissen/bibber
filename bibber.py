@@ -1703,6 +1703,7 @@ _SV_MARK = "\u007f"
 # equivalence between "æ" and the sequence "ae"", avsnitt 3.3.2), œ som oe
 # (tabell 4, expansions: "OE < Œ < OF") och ø som ett accentuerat o ("in the
 # majority of Latin languages, ø sorts as an accented variant of o", avsnitt 1).
+# ł, đ och þ lämnas ovikta: UTS #10 nämner dem inte, och NFKD delar dem inte.
 _EN_FOLD = {"ø": "o", "æ": "ae", "œ": "oe"}
 
 
