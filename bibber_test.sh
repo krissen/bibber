@@ -1853,5 +1853,21 @@ PY
 expected="$(printf '%s\n%s\n%s' "0 True" "1 True" "0")"
 check "väljaren: vald kandidat, överhopp och -i för säker sökning" "$expected" "$out"
 
+# --- --key-only: nycklar i stället för referenser, en per rad (#38)
+check "--key-only -1" "Dr2021" "$(run --lang sv -1 --key-only "Toleransens altare")"
+check "--key-only utan -1/-n ger bästa träff" "Dr2021" \
+    "$(run --lang sv --key-only "Toleransens altare")"
+out="$(run --lang sv -q "Från huvudfilen" -q "Toleransens altare" --key-only)"
+check "--key-only i flersökning, listans ordning" "$(printf 'Delad2000\nDr2021')" "$out"
+check "--key-only går tillbaka via --keys -" \
+    "$(run --lang sv -q "Från huvudfilen" -q "Toleransens altare")" \
+    "$(printf '%s\n' "$out" | run --lang sv --keys -)"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --key-only -k Org2025 >/dev/null 2>"$TMP/e"; rc=$?
+check "--key-only med -k är ett fel" "2" "$rc"
+contains "--key-only/-k-meddelandet" "--key-only kan inte kombineras med -k." "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --key-only -f bib -1 x >/dev/null 2>"$TMP/e"; rc=$?
+check "--key-only med -f bib är ett fel" "2" "$rc"
+contains "--key-only/-f bib-meddelandet" "--key-only kan inte kombineras med -f bib." "$(cat "$TMP/e")"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

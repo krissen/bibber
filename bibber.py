@@ -338,6 +338,10 @@ Interaktiva kommandon:
     parser.add_argument("--keys", metavar="FIL",
                         help="Fil med en citation key per rad (tomma rader och "
                              "#-kommentarer hoppas över); '-' läser stdin")
+    parser.add_argument("--key-only", action="store_true",
+                        help="Skriv citation keys i stället för referenser, en per rad "
+                             "(för -1, -n och flersökning), t.ex. för att pipa vidare "
+                             "till --keys -")
     parser.add_argument("--lang", choices=["sv", "en"],
                         help="Språk för den här körningen (sparas inte; "
                              "interaktiva 'lang' sparar)")
@@ -1855,6 +1859,13 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
     return "\n".join(lines)
 
 
+def get_top_search_keys(query_terms, limit=1):
+    """Citekeys för de N bästa träffarna (#38), i träffordning."""
+    scored = _top_matches(query_terms, limit)
+    keys = list(bib_data.keys())
+    return [keys[item["idx"]] for item in scored]
+
+
 def _top_matches(query_terms, limit):
     """De N bästa träffarna som _format_scored_entries-dictar, eller []."""
     if not bib_data:
@@ -1865,14 +1876,16 @@ def _top_matches(query_terms, limit):
     return _search_and_score_entries(qterms, limit=limit)
 
 
-def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False, ask=None):
+def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False,
+                    ask=None, key_only=False):
     """Bygger en APA-sorterad referenslista ur flera sökningar (#38).
 
     Varje sökning väljer sin bästa träff. En osäker sökning (se _uncertain)
     avgörs interaktivt om can_ask är sant, annars hoppas den över med en
     varning på stderr. Två sökningar som pekar på samma post skrivs en gång.
     Listan sorteras som en APA 7-referenslista (se _reference_sort_key) och
-    får årssuffix som -k.
+    får årssuffix som -k. Med key_only skrivs bara nycklarna, en per rad i
+    samma ordning, så att utdata kan läsas tillbaka med --keys -.
 
     Args:
         queries: lista av sökningar (strängar, redan delade på '|')
@@ -1880,6 +1893,7 @@ def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False, 
         can_ask: interaktion är möjlig (TTY och inte --no-interactive)
         ask_all: fråga om alla sökningar, även de säkra (-i)
         ask: väljarens inläsare (se pick_candidate); None = terminalen
+        key_only: skriv nycklar i stället för referenser
 
     Returns:
         Exitkoden: 0 om listan är komplett, 1 om någon sökning hoppades över.
@@ -1918,6 +1932,10 @@ def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False, 
         found.append((key, bib_data[key]))
 
     found.sort(key=lambda ke: _reference_sort_key(ke[1]))
+    if key_only:
+        if found:
+            print("\n".join(key for key, _entry in found))
+        return 1 if skipped else 0
     suffixes = year_suffixes(found) if output_format != "bib" else {}
     outputs = [get_output(key, entry, output_format, suffixes.get(key, ""))
                for key, entry in found]
@@ -3377,6 +3395,14 @@ def main():
         print(_msg("-q kan inte kombineras med -k.",
                    "-q cannot be combined with -k."), file=sys.stderr)
         sys.exit(2)
+    if args.key_only and args.key:
+        print(_msg("--key-only kan inte kombineras med -k.",
+                   "--key-only cannot be combined with -k."), file=sys.stderr)
+        sys.exit(2)
+    if args.key_only and args.format == "bib":
+        print(_msg("--key-only kan inte kombineras med -f bib.",
+                   "--key-only cannot be combined with -f bib."), file=sys.stderr)
+        sys.exit(2)
 
     # Översatta titlar: --no-translation stänger av alla, --no-translation-for en post.
     NO_TRANSLATION_ALL = args.no_translation
@@ -3470,10 +3496,11 @@ def main():
             sys.exit(1)
         can_ask = sys.stdin.isatty() and not args.no_interactive
         sys.exit(search_multiple(queries, args.format, can_ask=can_ask,
-                                 ask_all=args.interactive))
+                                 ask_all=args.interactive, key_only=args.key_only))
 
     # Auto-fallback: utan TTY skulle prompt_toolkit-TUI:n crasha i asyncio.run.
-    if not sys.stdout.isatty() and not args.key and not args.one and args.num is None:
+    if (not sys.stdout.isatty() and not args.key and not args.one
+            and args.num is None and not args.key_only):
         if LANGUAGE == "sv":
             print("Icke-TTY detekterad; använder -n5. Ange -1 eller -n N för att tysta.",
                   file=sys.stderr)
@@ -3515,6 +3542,8 @@ def main():
 
     # Icke-interaktivt läge: -1/--one eller -n N
     num_results = args.num if args.num else (1 if args.one else None)
+    if args.key_only and num_results is None:
+        num_results = 1
     if num_results:
         if not bib_data:
             if LANGUAGE == "sv":
@@ -3530,7 +3559,10 @@ def main():
                 print("No search terms provided.", file=sys.stderr)
             sys.exit(1)
 
-        output = get_top_search_results(queries, args.format, limit=num_results)
+        if args.key_only:
+            output = "\n".join(get_top_search_keys(queries, limit=num_results))
+        else:
+            output = get_top_search_results(queries, args.format, limit=num_results)
         if output:
             print(output)
             sys.exit(0)
