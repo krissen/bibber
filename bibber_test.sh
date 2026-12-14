@@ -1764,5 +1764,25 @@ EOF
 )"
 check "sortering: partiklar och diakriter sv/en" "$expected" "$out"
 
+# --- Kompaktvyn visar nyckeln, och den överlever trunkering (#38)
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+print(m.build_compact_line(index=1, score=100.0, key="Nyckel2024",
+                           authors="Efternamn, E", year="2024", title="En titel",
+                           query_terms=[], max_len=95))
+lång = "x" * 200
+line = m.build_compact_line(index=2, score=42.5, key="Lang2020",
+                            authors="Efternamn, E", year="2020", title=lång,
+                            query_terms=[], max_len=60)
+print(len(line), "Lang2020" in line)
+PY
+)"
+expected="$(printf '%s\n%s' "[1] 100.0% | Nyckel2024 | Efternamn, E | 2024 | En titel" "60 True")"
+check "kompaktvyn: nyckeln syns och överlever trunkering" "$expected" "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1875,7 +1875,6 @@ def search_multiple(queries, output_format="apa"):
     Returns:
         Exitkoden: 0 om listan är komplett, 1 om någon sökning hoppades över.
     """
-    keys = list(bib_data.keys())
     found = []
     seen = set()
     skipped = 0
@@ -1889,13 +1888,13 @@ def search_multiple(queries, output_format="apa"):
             continue
         candidates = _format_scored_entries(scored, limit=5)
         if _uncertain(qterms, scored):
-            cand_keys = ", ".join(keys[c["idx"]] for c in candidates)
+            cand_keys = ", ".join(c["key"] for c in candidates)
             print(_msg(f"Osäker sökning hoppades över: {query} (kandidater: {cand_keys})",
                        f"Uncertain query skipped: {query} (candidates: {cand_keys})"),
                   file=sys.stderr)
             skipped += 1
             continue
-        key = keys[candidates[0]["idx"]]
+        key = candidates[0]["key"]
         if key in seen:
             continue
         seen.add(key)
@@ -2164,12 +2163,14 @@ def _format_scored_entries(scored, limit=None):
         scored = scored[:limit]
 
     out = []
+    keys = list(bib_data.keys())
     for idx, total in scored:
         authors_s = parse_authors_for_compact(arr[idx], semicolon=True)
         y_s = parse_year_4chars(arr[idx])
         ti = safe_latex_to_text(arr[idx].get("title", "Untitled")).strip()
         out.append({
             "idx": idx,
+            "key": keys[idx],
             "score": total,
             "authors": authors_s,
             "year": y_s,
@@ -2354,21 +2355,23 @@ def trunk_in_middle(text, query_terms, max_len, keep_start=7, keep_end=7):
 
 
 
-def build_compact_line(index, score, authors, year, title, query_terms, max_len=95):
+def build_compact_line(index, score, key, authors, year, title, query_terms, max_len=95):
     """
-    Bygger en rad: "[i] score% | authors | year | title".
+    Bygger en rad: "[i] score% | key | authors | year | title".
     Returnerar strängen om len <= max_len, annars anropar 'truncate_line_exact(...)'
     för att få EXAKT max_len tecken och bevara kolumner + söktermer i möjligaste mån.
     """
     prefix = f"[{index}] {score:.1f}%"
-    raw_line = f"{prefix} | {authors} | {year} | {title}"
+    raw_line = f"{prefix} | {key} | {authors} | {year} | {title}"
 
     if len(raw_line) <= max_len:
         # Ingen trunkering behövs
         return raw_line
 
-    # Annars => trunkera i ETT pass => EXACT 'max_len'
-    final_line = truncate_line_exact(raw_line, query_terms, max_len)
+    # Annars => trunkera i ETT pass => EXACT 'max_len'. keep_start täcker
+    # hela nyckeln, så att den aldrig klipps mitt i.
+    keep_start = len(prefix) + 3 + len(key) + 3
+    final_line = truncate_line_exact(raw_line, query_terms, max_len, keep_start=keep_start)
     return final_line
 
 
@@ -2548,6 +2551,7 @@ def search_entries_compact(query, max_results=10):
         line= build_compact_line(
             index= i+1,
             score= s["score"],
+            key= s["key"],
             authors= s["authors"],
             year= s["year"],
             title= s["title"],
@@ -2572,6 +2576,7 @@ def build_compact_tokens(results, query_terms, selected_index):
         line = build_compact_line(
             index = i+1,
             score = r["score"],
+            key = r["key"],
             authors = r["authors"],
             year = r["year"],
             title = r["title"],
@@ -2772,6 +2777,7 @@ def update_text_area_with_results(new_results):
         line = build_compact_line(
             index=r.get("idx", 9999),  # Ni kan välja hur ni vill hantera index
             score=r["score"],
+            key=r["key"],
             authors=r["authors"],
             year=r["year"],
             title=r["title"],
