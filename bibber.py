@@ -3019,25 +3019,6 @@ def interactive_shell():
 # -------------------------------------------------
 # Interaktiv kompakt vy
 # -------------------------------------------------
-def _list_view_copy_kind(key_name, filter_active=False):
-    """Vad en tangent i listvyn kopierar: "key", "reference" eller None.
-
-    Enter kopierar referensen och k citekeyn för markerad träff. När
-    filtret är aktivt (efter /) är k vanlig text i filterrutan och
-    Enter bekräftar själva filtret, så inget kopieras här: valet
-    stannar i hjälparen så att det går att testa utan TTY, även om
-    dialogrutan också ersätter tangentbindningarna medan den är öppen
-    (show_filter_dialog).
-    """
-    if filter_active:
-        return None
-    if key_name == "k":
-        return "key"
-    if key_name == "enter":
-        return "reference"
-    return None
-
-
 def _list_view_title():
     """Titelraden i listvyn, med kopieringstangenterna på aktuellt språk."""
     if LANGUAGE == "sv":
@@ -3130,18 +3111,12 @@ def interactive_result_view_compact(results, query_terms):
 
     @kb.add("enter")
     def on_enter(event):
-        kind = _list_view_copy_kind("enter", filter_active=bool(floats))
-        if kind:
-            copy_selected(kind)
+        copy_selected("reference")
 
     @kb.add("k")
     def on_k(event):
-        # I filterläget är k text i filterrutan, inte kopiering; då
-        # når tangenten ändå inte hit eftersom dialogrutan har egna
-        # bindningar, men hjälparen avgör så att beteendet är detsamma.
-        kind = _list_view_copy_kind("k", filter_active=bool(floats))
-        if kind:
-            copy_selected(kind)
+        # Hit når k bara i listvyn: filterdialogen har egna bindningar och får k som text där.
+        copy_selected("key")
 
     @kb.add("/")
     def on_slash(event):

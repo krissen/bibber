@@ -2328,63 +2328,51 @@ PY
 )"
 check "listvyns filter: nyckelkolumnen" "$(printf '2\n1')" "$out"
 
-# --- Listvyn: k kopierar citekeyn, Enter referensen, k i filtret är text (#39, beslut 2 och 3)
-# Hjälparen avgör vad tangenten gör utifrån läget; dessutom körs vyn med
-# ersatta prompt_toolkit-klasser så att bindningarna kan anropas utan TTY
-# och utan att urklippet rörs på riktigt.
+# --- Listvyn i riktig körning: k nyckel, Enter referens, k i filtret är text (#39, beslut 2 och 3)
+# Vyn körs med prompt_toolkits pipe-input och DummyOutput (ingen TTY);
+# bara copy_to_clipboard ersätts (med en lista). Application och TextArea
+# wrappas bara för att observera: appen som ska avslutas och
+# dialogrutorna vars texter läses. Objekten är de riktiga.
 out="$("$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
-import importlib.machinery, importlib.util, sys, types
+import importlib.machinery, importlib.util, sys, threading, time
 loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
 spec = importlib.util.spec_from_loader("bibber", loader)
 m = importlib.util.module_from_spec(spec)
 loader.exec_module(m)
 m.load_bibtex([sys.argv[2]])
-kind_of = getattr(m, "_list_view_copy_kind",
-                  lambda key_name, filter_active=False: "saknas")
-print(kind_of("k") == "key")
-print(kind_of("enter") == "reference")
-print(kind_of("k", filter_active=True) is None)
-print(kind_of("enter", filter_active=True) is None)
-print(kind_of("x") is None)
-title_of = getattr(m, "_list_view_title", lambda: "")
 m.LANGUAGE = "sv"
+title_of = getattr(m, "_list_view_title", lambda: "")
 print("k=" in title_of() and "kopiera nyckel" in title_of())
 m.LANGUAGE = "en"
 print("k=" in title_of() and "copy key" in title_of())
 m.LANGUAGE = "sv"
+label_of = getattr(m, "_copied_label", lambda kind="reference": "")
+print(label_of("key") == "Nyckel kopierad"
+      and label_of("reference") == "Referens kopierad")
+m.LANGUAGE = "en"
+print(label_of("key") == "Key copied"
+      and label_of("reference") == "Reference copied")
+m.LANGUAGE = "sv"
 m._ensure_interactive_imports()
+from prompt_toolkit.application import create_app_session
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output import DummyOutput
 copied = []
 m.copy_to_clipboard = copied.append
-popups = []
-def fake_popup(text, floats_list, area, kind="reference"):
-    popups.append((text, kind))
-real_popup = m.show_popup_dialog
-m.show_popup_dialog = fake_popup
-captured = {}
-class FakeControl:
-    def __init__(self, text=None, focusable=False):
-        self.text = text
-class FakeWindow:
-    def __init__(self, content=None, **kw):
-        self.content = content
-class FakeFrame:
-    def __init__(self, content, title=None):
-        captured["title"] = title
-class FakeFloatContainer:
-    def __init__(self, content=None, floats=None):
-        captured["floats"] = floats
-class FakeApp:
-    def __init__(self, layout=None, key_bindings=None, full_screen=False):
-        captured["kb"] = key_bindings
-    def run(self):
-        pass
-m.FormattedTextControl = FakeControl
-m.Window = FakeWindow
-m.Frame = FakeFrame
-m.FloatContainer = FakeFloatContainer
-m.Application = FakeApp
-m.Layout = lambda container=None: object()
-m.ScrollbarMargin = lambda: object()
+apps = []
+RealApp = m.Application
+def App(*a, **k):
+    x = RealApp(*a, **k)
+    apps.append(x)
+    return x
+m.Application = App
+areas = []
+RealTA = m.TextArea
+def TA(*a, **k):
+    x = RealTA(*a, **k)
+    areas.append(x)
+    return x
+m.TextArea = TA
 keys = list(m.bib_data.keys())
 results = [{"idx": keys.index("Dr2021"), "key": "Dr2021", "score": 100.0,
             "authors": "Jahnke, F", "year": "2021",
@@ -2392,69 +2380,36 @@ results = [{"idx": keys.index("Dr2021"), "key": "Dr2021", "score": 100.0,
            {"idx": keys.index("Bok2007"), "key": "Bok2007", "score": 90.0,
             "authors": "Bakker, C", "year": "2007",
             "title": "Researching RE teachers"}]
-m.interactive_result_view_compact(results, [])
-print("k=" in captured.get("title", "")
-      and "kopiera nyckel" in captured.get("title", ""))
-def handler_for(kb, name):
-    for b in kb.bindings:
-        if len(b.keys) != 1:
-            continue
-        v = getattr(b.keys[0], "value", b.keys[0])
-        if name == "enter" and v == "c-m":
-            return b.handler
-        if v == name:
-            return b.handler
-    return None
-class Event:
-    app = None
-kb = captured.get("kb")
-h_k = handler_for(kb, "k") if kb else None
-if h_k:
-    h_k(Event())
-print(bool(copied) and copied[0] == "Dr2021")
-print(bool(popups) and popups[-1] == ("Dr2021", "key"))
-h_enter = handler_for(kb, "enter") if kb else None
-if h_enter:
-    h_enter(Event())
-print(len(copied) > 1
-      and copied[1].startswith("Jahnke, F. (2021). *Toleransens altare*"))
-print(len(popups) > 1 and popups[1][1] == "reference")
-floats = captured.get("floats")
-if floats is not None:
-    floats.append(object())
-if h_k:
-    h_k(Event())
-print(len(copied) == 2)
-if floats:
-    floats.pop()
-titles = []
-class FakeDialog:
-    def __init__(self, title=None, body=None, buttons=None, width=None,
-                 modal=False):
-        titles.append(title)
-class FakeTextArea:
-    def __init__(self, text="", **kw):
-        self.text = text
-fake_app = types.SimpleNamespace(
-    key_bindings=None,
-    layout=types.SimpleNamespace(focus=lambda x: None))
-m.Dialog = FakeDialog
-m.Float = lambda content=None: content
-m.TextArea = FakeTextArea
-m.get_app = lambda: fake_app
-for lang, kind in [("sv", "key"), ("en", "key"),
-                   ("sv", "reference"), ("en", "reference")]:
-    m.LANGUAGE = lang
-    try:
-        real_popup("X", [], object(), kind=kind)
-    except Exception:
-        titles.append("fel")
-print(titles == ["Nyckel kopierad!", "Key copied!",
-                 "Referens kopierad!", "Reference copied!"])
+def run(tokens):
+    """Kör listvyn med tangenterna tokens (en sträng per tangenttryckning,
+    så att pilens escape-sekvens skickas som en enhet) och ge tillbaka
+    (kopierade texter, dialogruta-texter)."""
+    copied.clear()
+    areas.clear()
+    apps.clear()
+    with create_pipe_input() as inp, create_app_session(input=inp, output=DummyOutput()):
+        def feed():
+            time.sleep(0.5)
+            for tok in tokens:
+                inp.send_text(tok)
+                time.sleep(0.35)
+            time.sleep(0.8)
+            if apps:
+                apps[0].loop.call_soon_threadsafe(apps[0].exit)
+        threading.Thread(target=feed, daemon=True).start()
+        m.interactive_result_view_compact(results, [])
+    return list(copied), [a.text for a in areas]
+print(run(["k"])[0] == ["Dr2021"])
+print(run(["\r"])[0] == ["Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University]."])
+print(run(["\x1b[B", "k"])[0] == ["Bok2007"])
+c, t = run(["/", "k"])
+print(c == [] and t == ["k"])
+print(run(["/", "b", "o", "k", "\r", "k"])[0] == ["Bok2007"])
+print(run(["/", "b", "o", "k", "\r", "\r"])[0] == ["Bakker, C., & Heimbrock, H.-G. (Red.). (2007). *Researching RE teachers: RE teachers as researchers*. Waxmann. https://doi.org/10.1000/bok"])
 PY
 )"
-expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True True True True True)"
-check "listvyn: k nyckel, Enter referens, k i filtret text, lokaliserad popup" "$expected" "$out"
+expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True)"
+check "listvyn: k nyckel, Enter referens, pil ned, k i filtret text, filtrerad kopiering" "$expected" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
