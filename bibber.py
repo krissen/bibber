@@ -325,9 +325,10 @@ Interaktiva kommandon:
     )
     parser.add_argument("query", nargs="*", help="Söktermer")
     parser.add_argument("-q", "--query", action="append", dest="queries", metavar="SÖKNING",
-                        help="Sökning; kan upprepas, och varje värde får bära flera "
-                             "sökningar åtskilda med '|'. Varje sökning ger sin bästa "
-                             "träff, och listan sorteras som en APA-referenslista")
+                        help="Sökning i listläge; kan upprepas, och varje värde får bära "
+                             "flera sökningar åtskilda med '|'. Varje sökning ger sin "
+                             "bästa träff, och listan sorteras som en APA-referenslista "
+                             "(gäller även en enda -q)")
     parser.add_argument("-f", "--format", choices=["apa", "bib"], default="apa",
                         help="Outputformat (default: apa)")
     # extend, inte standardvärdet store: annars ersätter varje upprepad -k den
@@ -3593,29 +3594,32 @@ def main():
     if args.query:
         query_parts.append(" ".join(args.query))
     queries = _split_queries(query_parts)
-    multi_query = len(queries) > 1
-    # -k/--keys gäller en nyckellista, inte sökningar; flersökning kan komma
+    # Listläge: -q betyder alltid en lista (även en enda -q), och | ger flera
+    # sökningar. En positionell sökning utan | är oförändrad (#38, ORDER vid
+    # slutronden: samma beteende för en och flera -q).
+    list_mode = bool(args.queries) or len(queries) > 1
+    # -k/--keys gäller en nyckellista, inte sökningar; listläge kan komma
     # både från -q och från |, så kontrollen sker efter delningen.
-    if args.key and (args.queries or multi_query):
+    if args.key and (args.queries or list_mode):
         print(_msg("Flera sökningar (-q eller |) kan inte kombineras med -k.",
                    "Several queries (-q or |) cannot be combined with -k."),
               file=sys.stderr)
         sys.exit(2)
-    if multi_query and (args.one or args.num is not None):
-        print(_msg("-1/-n kan inte användas med flera sökningar; varje sökning ger sin bästa träff.",
-                   "-1/-n cannot be used with several queries; each query gives its best hit."),
+    if list_mode and (args.one or args.num is not None):
+        print(_msg("-1/-n kan inte användas i listläge (-q eller |); varje sökning ger sin bästa träff.",
+                   "-1/-n cannot be used in list mode (-q or |); each query gives its best hit."),
               file=sys.stderr)
         sys.exit(2)
     if args.interactive and args.no_interactive:
         print(_msg("-i och --no-interactive kan inte kombineras.",
                    "-i and --no-interactive cannot be combined."), file=sys.stderr)
         sys.exit(2)
-    if (args.interactive or args.no_interactive) and not multi_query:
-        print(_msg("-i/--no-interactive kan bara användas med flera sökningar.",
-                   "-i/--no-interactive can only be used with several queries."),
+    if (args.interactive or args.no_interactive) and not list_mode:
+        print(_msg("-i/--no-interactive kan bara användas med -q eller |.",
+                   "-i/--no-interactive can only be used with -q or |."),
               file=sys.stderr)
         sys.exit(2)
-    if args.interactive and not sys.stdin.isatty():
+    if args.interactive and not (sys.stdin.isatty() and sys.stderr.isatty()):
         print(_msg("-i kräver en terminal.", "-i requires a terminal."),
               file=sys.stderr)
         sys.exit(2)
@@ -3633,14 +3637,22 @@ def main():
             print(line)
         sys.exit(1 if errors else 0)
 
-    # Flera sökningar: en lista med bästa träff per sökning, APA-sorterad (#38).
-    if multi_query:
+    # Listläge: en lista med bästa träff per sökning, APA-sorterad (#38).
+    if list_mode:
         if not bib_data:
             print(_msg("Ingen data laddad.", "No data loaded."), file=sys.stderr)
             sys.exit(1)
-        can_ask = sys.stdin.isatty() and not args.no_interactive
-        sys.exit(search_multiple(queries, args.format, can_ask=can_ask,
-                                 ask_all=args.interactive, key_only=args.key_only))
+        # Fråga bara när både inmatningen och prompten syns: med stderr
+        # omdirigerad vore väljaren osynlig och körningen skulle blockera.
+        can_ask = (sys.stdin.isatty() and sys.stderr.isatty()
+                   and not args.no_interactive)
+        try:
+            code = search_multiple(queries, args.format, can_ask=can_ask,
+                                   ask_all=args.interactive, key_only=args.key_only)
+        except KeyboardInterrupt:
+            print(file=sys.stderr)
+            sys.exit(130)
+        sys.exit(code)
 
     # Auto-fallback: utan TTY skulle prompt_toolkit-TUI:n crasha i asyncio.run.
     if (not sys.stdout.isatty() and not args.key and not args.one

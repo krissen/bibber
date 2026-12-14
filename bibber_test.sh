@@ -1703,7 +1703,7 @@ check "flersökning: dublett skrivs en gång" \
     "$(run --lang sv -q "Toleransens altare" -q "Jahnke 2021")"
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -1 >/dev/null 2>"$TMP/e"; rc=$?
 check "flersökning: -1 med flera sökningar är ett fel" "2" "$rc"
-contains "flersökning: felmeddelandet" "kan inte användas med flera sökningar" "$(cat "$TMP/e")"
+contains "flersökning: felmeddelandet" "kan inte användas i listläge" "$(cat "$TMP/e")"
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -k Org2025 >/dev/null 2>"$TMP/e"; rc=$?
 check "flersökning: -q med -k är ett fel" "2" "$rc"
 contains "flersökning: -q/-k-meddelandet" "Flera sökningar (-q eller |) kan inte kombineras med -k." "$(cat "$TMP/e")"
@@ -1721,8 +1721,8 @@ felkombination() { # namn, förväntat meddelande, flaggor...
         contains "matris $name [$sokning]: meddelande" "$msg" "$(cat "$TMP/e")"
     done
 }
-felkombination "-1" "kan inte användas med flera sökningar" -1
-felkombination "-n" "kan inte användas med flera sökningar" -n 2
+felkombination "-1" "kan inte användas i listläge" -1
+felkombination "-n" "kan inte användas i listläge" -n 2
 felkombination "-k" "Flera sökningar (-q eller |) kan inte kombineras med -k." -k Org2025
 felkombination "--key-only med -k" "--key-only kan inte kombineras med -k." \
     --key-only -k Org2025
@@ -1855,10 +1855,10 @@ check "kompaktvyn: nyckeln syns och överlever trunkering" "$expected" "$out"
 check "interaktion: -i med --no-interactive" "2" "$rc"
 contains "interaktion: -i/--no-interactive-meddelandet" \
     "-i och --no-interactive kan inte kombineras." "$(cat "$TMP/e")"
-"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --no-interactive -q A </dev/null >/dev/null 2>"$TMP/e"; rc=$?
-check "interaktion: --no-interactive utan flersökning" "2" "$rc"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --no-interactive A </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: --no-interactive utan -q eller |" "2" "$rc"
 contains "interaktion: flersökningskravet" \
-    "kan bara användas med flera sökningar" "$(cat "$TMP/e")"
+    "kan bara användas med -q eller |" "$(cat "$TMP/e")"
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -i </dev/null >/dev/null 2>"$TMP/e"; rc=$?
 check "interaktion: -i utan terminal" "2" "$rc"
 contains "interaktion: terminalkravet" "-i kräver en terminal." "$(cat "$TMP/e")"
@@ -2213,6 +2213,22 @@ print(m._uncertain(["lite"], [(0, 100.0)]))
 PY
 )"
 check "_uncertain: 0 träff osäker, 1 säker träff säker" "$(printf 'True\nFalse')" "$out"
+
+# --- D4: -q betyder alltid listläge, även med en enda sökning
+out="$("$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Toleransens altare" </dev/null 2>"$TMP/e")"
+check "-q med en sökning: listläge, en post" \
+    "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University]." "$out"
+lacks "-q med en sökning: ingen -n5-reserv" "Icke-TTY" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Toleransens altare" --no-interactive \
+    </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "-q med en sökning: --no-interactive tillåts" "0" "$rc"
+check "-q med en sökning: --key-only" "Dr2021" \
+    "$("$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Toleransens altare" --key-only </dev/null 2>/dev/null)"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Skolverket 2025 Läroplan" \
+    </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "-q med en sökning: osäker hoppas över" "1" "$rc"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -1 </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "-q med -1 är ett fel" "2" "$rc"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
