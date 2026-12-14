@@ -60,21 +60,18 @@ def _fold(text):
     return bibber._without_diacritics(text)
 
 
-def _exact_terms(idx, qterms, fold=False):
-    """Antal termer som matchar posten exakt, som _score_entries räknar det.
+def _exact_terms_unfolded(idx, qterms):
+    """Antal exakt matchande termer UTAN diakritisk vikning.
 
-    Siffra jämförs med year-fältet; övriga termer med sökindexets gemena text
-    (titel + författare + tidskrift). Med fold jämförs utan diakriter.
+    Alternativregeln A jämförs mot bibbers egen _exact_terms (som viker
+    diakriter); den här varianten finns bara för att mäta skillnaden.
     """
     entry = list(bibber.bib_data.values())[idx]
     combined = dict(bibber.processed_entries_cache)[idx]
     n = 0
     for term in qterms:
         if term.isdigit():
-            if term == entry.get("year", ""):
-                n += 1
-        elif fold:
-            if _fold(term) in _fold(combined):
+            if term == bibber._entry_year(entry):
                 n += 1
         elif term in combined:
             n += 1
@@ -82,31 +79,33 @@ def _exact_terms(idx, qterms, fold=False):
 
 
 def _rules():
-    """Kandidatregler: namn -> funktion(qterms, top_idx, top_score, second_score).
+    """Kandidatregler: namn -> funktion(qterms, top2).
 
-    Regel B är den som är implementerad i bibber (_uncertain); de andra är
-    jämförelser som mätningen ska kunna döma ut.
+    top2 är de två bästa (idx, poäng) ur _score_entries. Regel B är den som
+    är implementerad i bibber (bibber._uncertain), och A2 använder bibbers
+    egen exakthetsfunktion (_exact_terms); de andra är jämförelser som
+    mätningen ska kunna döma ut.
     """
 
-    def all_exact(qterms, top_idx, _top, _second):
-        return _exact_terms(top_idx, qterms) < len(qterms)
+    def not_all_exact(qterms, top2):
+        return bibber._exact_terms(top2[0][0], qterms) < len(qterms)
 
-    def all_exact_folded(qterms, top_idx, _top, _second):
-        return _exact_terms(top_idx, qterms, fold=True) < len(qterms)
+    def all_exact_unfolded(qterms, top2):
+        return _exact_terms_unfolded(top2[0][0], qterms) < len(qterms)
 
-    def issue_base(qterms, top_idx, top, second):
-        # #38:s bokstavliga regel: inte alla termer exakta, eller delad förstaplats.
-        return all_exact_folded(qterms, top_idx, top, second) or second == top
+    def issue_base(qterms, top2):
+        # den skeppade regeln, mätt som den är
+        return bibber._uncertain(qterms, top2)
 
-    def margin10(qterms, top_idx, top, second):
-        return all_exact_folded(qterms, top_idx, top, second) or top - second < 10
+    def margin10(qterms, top2):
+        return not_all_exact(qterms, top2) or top2[0][1] - top2[1][1] < 10
 
-    def relative90(qterms, top_idx, top, second):
-        return all_exact_folded(qterms, top_idx, top, second) or second >= 0.9 * top
+    def relative90(qterms, top2):
+        return not_all_exact(qterms, top2) or top2[1][1] >= 0.9 * top2[0][1]
 
     return [
-        ("A: bara icke-exakt", all_exact),
-        ("A2: icke-exakt, vikta diakriter", all_exact_folded),
+        ("A: bara icke-exakt, ovikt", all_exact_unfolded),
+        ("A2: icke-exakt, vikta diakriter", not_all_exact),
         ("B: #38-bas (tie)", issue_base),
         ("C: marginal < 10 poäng", margin10),
         ("D: tvåan >= 90 % av toppen", relative90),
@@ -159,8 +158,9 @@ def _measure(rows):
             "top_idx": top_idx,
             "top": top_score,
             "second": second_score,
-            "exact": _exact_terms(top_idx, qterms),
-            "exact_folded": _exact_terms(top_idx, qterms, fold=True),
+            "top2": scored[:2],
+            "exact": _exact_terms_unfolded(top_idx, qterms),
+            "exact_folded": bibber._exact_terms(top_idx, qterms),
             "n_terms": len(qterms),
             "rank": rank,
         })
@@ -180,7 +180,7 @@ def _table(measured, group):
     for name, rule in _rules():
         flagged = alarms = ties = caught = misses = 0
         for m in known:
-            f = rule(bibber._query_terms([m["query"]]), m["top_idx"], m["top"], m["second"])
+            f = rule(bibber._query_terms([m["query"]]), m["top2"])
             flagged += f
             if m["top_key"] == m["expected"]:
                 if f and m["second"] < m["top"]:
@@ -221,8 +221,7 @@ def main():
     print(f"\n== tvetydiga: flaggade per regel (av {len(amb)})")
     for name, rule in _rules():
         n = sum(1 for m in amb
-                if rule(bibber._query_terms([m["query"]]), m["top_idx"],
-                        m["top"], m["second"]))
+                if rule(bibber._query_terms([m["query"]]), m["top2"]))
         print(f"  {name:<28} {n}/{len(amb)}")
     for m in amb:
         print(f"  [?] {m['query']:<38} top={m['top_key']:<28} "
