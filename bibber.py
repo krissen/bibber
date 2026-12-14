@@ -1833,12 +1833,22 @@ def _author_sort_key(entry):
 def _reference_sort_key(entry):
     """Nyckel för APA 7-ordning av en referenslista (#38).
 
-    (författare, år, titelns ordning). Tomt år sorteras före daterade verk
-    (PurdueOWLndapa7authors). Titelns ordning är _suffix_sort_key, samma som
-    årssuffixen använder, så listans ordning och a/b stämmer alltid överens.
+    (namn, has_others, år, redaktörsflagga, identitetstext vikt, identitetstext,
+    titelns ordning). Året står före identitetens brytningar därför att samma
+    författares verk ordnas efter år, äldst först, också när ett av dem är
+    redigerat (PurdueOWLndapa7authors: "list the entries by the year (earliest
+    comes first)", med Agnew, C. R. (Ed.) som exempel bland ensamförfattarens
+    verk). Redaktörsflaggan bryter först inom samma år; det har ingen egen
+    källa, men utan den skulle ett redigerat verk kunna hamna mellan 2020a och
+    2020b, och suffixbokstäverna ska följa listans ordning
+    (PurdueOWLndapa7authors, UU2026apa7reflist). Suffixgrupperna delar alltid
+    år, så a/b-paren hålls ihop. Titelns ordning är _suffix_sort_key, samma som
+    årssuffixen använder.
     """
-    year = (entry.get("year", "") or (entry.get("date", "") or "")[:4]).strip()
-    return (_author_sort_key(entry), year, _suffix_sort_key(entry))
+    names, has_others, is_editor, folded_lead, lead = _author_sort_key(entry)
+    year = _entry_year(entry).strip()
+    return (names, has_others, year, is_editor, folded_lead, lead,
+            _suffix_sort_key(entry))
 
 
 def get_reference_by_key(citation_key, output_format="apa"):

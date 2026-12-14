@@ -2016,36 +2016,48 @@ cat > "$TMP/matris.bib" <<'EOF'
 @book{MidAnna, author = {Smith, Anna}, title = {Bbb qanna}, year = {2020}}
 @book{MidGrupp, author = {{Skolverket}}, title = {Bbb qgrupp}, year = {2020}}
 @book{MidTitel, title = {Bbb qtitel}, year = {2020}}
+@book{Ar2005, author = {Smith, John}, title = {Ppp gammal}, year = {2005}}
+@book{Ar2020a, author = {Smith, John}, title = {Sss xxx}, year = {2020}}
+@book{Ar2020b, author = {Smith, John}, title = {Sss yyy}, year = {2020}}
+@book{MidEnsam2010, author = {Smith, John}, title = {Qqq qensam}, year = {2010}}
+@book{MidMed2010, author = {Smith, John and Doe, Anna}, title = {Qqq qmed}, year = {2010}}
+@book{MidEtal2010, author = {Smith, John and others}, title = {Qqq qetal}, year = {2010}}
+@book{MidRed2010, editor = {Smith, John}, title = {Qqq qred}, year = {2010}}
+@book{MidJr2010, author = {Smith, John, Jr.}, title = {Qqq qjr}, year = {2010}}
+@book{MidDia2010, author = {Smíth, John}, title = {Qqq qdia}, year = {2010}}
+@book{MidVon2010, author = {von Smith, John}, title = {Qqq qvon}, year = {2010}}
+@book{MidAnna2010, author = {Smith, Anna}, title = {Qqq qanna}, year = {2010}}
+@book{MidGrupp2010, author = {{Skolverket}}, title = {Qqq qgrupp}, year = {2010}}
+@book{MidTitel2010, title = {Qqq qtitel}, year = {2010}}
 EOF
 mrun() { "$PY" "$BIBBER" -b "$TMP/matris.bib" "$@" 2>/dev/null; }
 suffix_ok() { # referensrader -> ok om suffixraderna (a, b, ...) ligger intill i ordning
-    grep -v '^$' | awk '/\(2020[a-z]\)/ {
-        i = index($0, "(2020")
-        bokstav = substr($0, i + 5, 1)
+    grep -v '^$' | awk 'match($0, /\(20[0-9][0-9][a-z]\)/) {
+        bokstav = substr($0, RSTART + 5, 1)
         if (sist && (NR != sist + 1 || bokstav <= forra)) fel = 1
         sist = NR; forra = bokstav; n++
     }
     END { print (fel || n < 2) ? "fel" : "ok" }'
 }
-matris_cell() { # form, sökord, förväntade nycklar
-    local form="$1" ord="$2" expected="$3" lang
+matris_cell() { # namn, förväntade nycklar, sökningar...
+    local form="$1" expected="$2" lang; shift 2
     for lang in sv en; do
         check "matris $lang $form: listan" "$expected" \
-            "$(mrun --lang "$lang" --key-only -q Aaa -q "Bbb $ord" -q Ccc)"
+            "$(mrun --lang "$lang" --key-only "$@")"
         check "matris $lang $form: suffixen intill i ordning" "ok" \
-            "$(mrun --lang "$lang" -q Aaa -q "Bbb $ord" -q Ccc | suffix_ok)"
+            "$(mrun --lang "$lang" "$@" | suffix_ok)"
     done
 }
-matris_cell ensam qensam "$(printf 'MidAaa\nMidEnsam\nMidCcc')"
-matris_cell medförfattare qmed "$(printf 'MidAaa\nMidCcc\nMidMed')"
-matris_cell etal qetal "$(printf 'MidAaa\nMidCcc\nMidEtal')"
-matris_cell redaktör qred "$(printf 'MidAaa\nMidCcc\nMidRed')"
-matris_cell jr qjr "$(printf 'MidAaa\nMidCcc\nMidJr')"
-matris_cell diakrit qdia "$(printf 'MidAaa\nMidCcc\nMidDia')"
-matris_cell partikel qvon "$(printf 'MidAaa\nMidCcc\nMidVon')"
-matris_cell initialer qanna "$(printf 'MidAnna\nMidAaa\nMidCcc')"
-matris_cell grupp qgrupp "$(printf 'MidGrupp\nMidAaa\nMidCcc')"
-matris_cell titel qtitel "$(printf 'MidTitel\nMidAaa\nMidCcc')"
+matris_cell ensam "$(printf 'MidAaa\nMidEnsam\nMidCcc')" -q Aaa -q "Bbb qensam" -q Ccc
+matris_cell medförfattare "$(printf 'MidAaa\nMidCcc\nMidMed')" -q Aaa -q "Bbb qmed" -q Ccc
+matris_cell etal "$(printf 'MidAaa\nMidCcc\nMidEtal')" -q Aaa -q "Bbb qetal" -q Ccc
+matris_cell redaktör "$(printf 'MidAaa\nMidCcc\nMidRed')" -q Aaa -q "Bbb qred" -q Ccc
+matris_cell jr "$(printf 'MidAaa\nMidCcc\nMidJr')" -q Aaa -q "Bbb qjr" -q Ccc
+matris_cell diakrit "$(printf 'MidAaa\nMidCcc\nMidDia')" -q Aaa -q "Bbb qdia" -q Ccc
+matris_cell partikel "$(printf 'MidAaa\nMidCcc\nMidVon')" -q Aaa -q "Bbb qvon" -q Ccc
+matris_cell initialer "$(printf 'MidAnna\nMidAaa\nMidCcc')" -q Aaa -q "Bbb qanna" -q Ccc
+matris_cell grupp "$(printf 'MidGrupp\nMidAaa\nMidCcc')" -q Aaa -q "Bbb qgrupp" -q Ccc
+matris_cell titel "$(printf 'MidTitel\nMidAaa\nMidCcc')" -q Aaa -q "Bbb qtitel" -q Ccc
 for lang in sv en; do
     check "matris $lang etal 2019: ensam författare först" \
         "$(printf 'MidAaa\nMidCcc\nMidEtal2019')" \
@@ -2053,6 +2065,27 @@ for lang in sv en; do
     check "matris $lang etal 2019: suffixen intill i ordning" "ok" \
         "$(mrun --lang "$lang" -q Aaa -q "Nnn tidigare" -q Ccc | suffix_ok)"
 done
+# Årsdimension: varje form prövas med verk före, mellan och efter suffixparets år.
+matris_cell "år:ensam" "$(printf 'Ar2005\nMidEnsam2010\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qensam" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:medförfattare" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidMed2010')" \
+    -q Ppp -q "Qqq qmed" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:etal" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidEtal2010')" \
+    -q Ppp -q "Qqq qetal" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:redaktör" "$(printf 'Ar2005\nMidRed2010\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qred" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:jr" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidJr2010')" \
+    -q Ppp -q "Qqq qjr" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:diakrit" "$(printf 'Ar2005\nMidDia2010\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qdia" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:partikel" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidVon2010')" \
+    -q Ppp -q "Qqq qvon" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:initialer" "$(printf 'MidAnna2010\nAr2005\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qanna" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:grupp" "$(printf 'MidGrupp2010\nAr2005\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qgrupp" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:titel" "$(printf 'MidTitel2010\nAr2005\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qtitel" -q "Sss xxx" -q "Sss yyy"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
