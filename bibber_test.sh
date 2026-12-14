@@ -2243,10 +2243,11 @@ check "-q med en sökning: osäker hoppas över" "1" "$rc"
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -1 </dev/null >/dev/null 2>"$TMP/e"; rc=$?
 check "-q med -1 är ett fel" "2" "$rc"
 
-# --- H3: mätverktyget städar sin temporära katalog
-fore="$(ls -d "${TMPDIR:-/tmp}"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
-"$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/m1.bib" >/dev/null 2>&1
-efter="$(ls -d "${TMPDIR:-/tmp}"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
+# --- H3: mätverktyget städar sin temporära katalog (egen TMPDIR, ingen kapplöpning)
+mkdir -p "$TMP/tmpdir"
+fore="$(ls -d "$TMP/tmpdir"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
+TMPDIR="$TMP/tmpdir" "$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/m1.bib" >/dev/null 2>&1
+efter="$(ls -d "$TMP/tmpdir"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
 check "mätverktyget: temporärkatalogen städas" "$fore" "$efter"
 
 # --- H7: listvyns filter söker också i nyckelkolumnen
