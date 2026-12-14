@@ -2158,5 +2158,15 @@ contains "NFC/NFD: NFD-sökning träffar rätt" "Ångest" "$(cat "$TMP/o")"
     </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
 check "NFC/NFD: NFC-sökning mot NFD-biblioteket är säker" "0" "$rc"
 
+# --- Mätverktyget fungerar också mot ett litet bibliotek utan acceptansexemplen
+cat > "$TMP/liten.bib" <<'EOF'
+@book{Liten2001, author = {Liten, Lars}, title = {En liten bok}, year = {2001}}
+@book{Liten2002, author = {Liten, Lars}, title = {En annan bok}, year = {2002}}
+@book{Liten2003, author = {Annan, Astrid}, title = {Tredje boken}, year = {2003}}
+EOF
+"$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/liten.bib" >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "mätverktyget: liten bib utan exemplen" "0" "$rc"
+contains "mätverktyget: exemplen hoppas över" "hoppas över" "$(cat "$TMP/o")"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

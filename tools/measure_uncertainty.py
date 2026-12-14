@@ -148,8 +148,8 @@ def _measure(rows):
         second_score = scored[1][1]
         rank = None
         if expected:
-            rank = 1 + next(i for i, (idx, _s) in enumerate(scored)
-                            if keys[idx] == expected)
+            rank = next((i + 1 for i, (idx, _s) in enumerate(scored)
+                         if keys[idx] == expected), None)
         measured.append({
             "group": group,
             "query": q,
@@ -172,7 +172,7 @@ def _table(measured, group):
     if not known:
         return
     right_first = sum(1 for m in known if m["top_key"] == m["expected"])
-    in_top5 = sum(1 for m in known if m["rank"] <= 5)
+    in_top5 = sum(1 for m in known if m["rank"] is not None and m["rank"] <= 5)
     print(f"\n== {group}: rätt post först {right_first}/{len(known)}, "
           f"i topp 5 {in_top5}/{len(known)}")
     print(f"{'Regel':<28} {'flaggade':>12} {'falska larm':>11} "
@@ -206,7 +206,13 @@ def main():
     print(f"Bibliotek: {path} ({len(bibber.bib_data)} poster), frö {SEED}, "
           f"{N_CONSTRUCTED} poster -> hel + två halva sökningar var")
 
-    rows = [("hel", q, key) for q, key in EXAMPLES]
+    rows = []
+    examples = [(q, key) for q, key in EXAMPLES if key in bibber.bib_data]
+    if len(examples) < len(EXAMPLES):
+        missing = ", ".join(key for _q, key in EXAMPLES if key not in bibber.bib_data)
+        print(f"Acceptansexemplen hoppas över (nycklarna finns inte i biblioteket): "
+              f"{missing}")
+    rows += [("hel", q, key) for q, key in examples]
     rows += _construct_queries()
     measured = _measure(rows)
 
