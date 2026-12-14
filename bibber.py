@@ -1706,12 +1706,18 @@ def year_suffixes(found):
 _SV_AFTER_Z = {"å": 0, "ä": 1, "æ": 2, "ö": 3, "ø": 4, "œ": 5}
 _SV_MARK = "\u007f"
 
+# UTS2026uca: æ sorteras som ae ("the basis for establishing a primary
+# equivalence between "æ" and the sequence "ae"", avsnitt 3.3.2), œ som oe
+# (tabell 4, expansions: "OE < Œ < OF") och ø som ett accentuerat o ("in the
+# majority of Latin languages, ø sorts as an accented variant of o", avsnitt 1).
+_EN_FOLD = {"ø": "o", "æ": "ae", "œ": "oe"}
+
 
 def _sort_text(text):
     """Sorteringstext enligt --lang.
 
     en: diakriterna viks bort (UTS2026uca, UTS #10 avsnitt 1.1: accenter
-    ignoreras när basbokstäverna skiljer sig).
+    ignoreras när basbokstäverna skiljer sig), och æ/œ/ø skrivs som ae/oe/o.
     sv: å ä æ ö ø œ efter z i den ordningen och ü som y, resten som en
     (CLDR2026collationsv, se _SV_AFTER_Z).
     """
@@ -1720,6 +1726,8 @@ def _sort_text(text):
         text = text.replace("ü", "y")
         text = "".join(_SV_MARK + str(_SV_AFTER_Z[c]) if c in _SV_AFTER_Z else c
                        for c in text)
+    else:
+        text = "".join(_EN_FOLD.get(c, c) for c in text)
     return _without_diacritics(text)
 
 

@@ -1769,6 +1769,9 @@ cases = [
     ("ö", {"entrytype": "book", "author": "Öberg, Olle"}),
     ("z", {"entrytype": "book", "author": "Zorn, Zeb"}),
     ("ü", {"entrytype": "book", "author": "Übel, Ulla"}),
+    ("ø", {"entrytype": "book", "author": "Øberg, Ole"}),
+    ("æ", {"entrytype": "book", "author": "Æbeltoft, Bo"}),
+    ("œ", {"entrytype": "book", "author": "Œuvre, Carl"}),
     ("org", {"entrytype": "book", "author": "{Skolverket}"}),
     ("grupp", {"entrytype": "book", "author": "{Skolverket, Sverige}"}),
     ("uå", {"entrytype": "book", "title": "The Alpha book"}),
@@ -1785,8 +1788,8 @@ for lang in ("sv", "en"):
 PY
 )"
 expected="$(cat <<'EOF'
-sv partikel=(('beethoven', 'l.', 1),) de=(('de la cruz', 'j.', 0),) å=(('^0sberg', 'a.', 0),) ö=(('^3berg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ybel', 'u.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
-en partikel=(('von beethoven', 'l.', 0),) de=(('de la cruz', 'j.', 0),) å=(('asberg', 'a.', 0),) ö=(('oberg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ubel', 'u.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
+sv partikel=(('beethoven', 'l.', 1),) de=(('de la cruz', 'j.', 0),) å=(('^0sberg', 'a.', 0),) ö=(('^3berg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ybel', 'u.', 0),) ø=(('^4berg', 'o.', 0),) æ=(('^2beltoft', 'b.', 0),) œ=(('^5uvre', 'c.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
+en partikel=(('von beethoven', 'l.', 0),) de=(('de la cruz', 'j.', 0),) å=(('asberg', 'a.', 0),) ö=(('oberg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ubel', 'u.', 0),) ø=(('oberg', 'o.', 0),) æ=(('aebeltoft', 'b.', 0),) œ=(('oeuvre', 'c.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
 EOF
 )"
 check "sortering: partiklar, diakriter och personer sv/en" "$expected" "$out"
