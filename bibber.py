@@ -540,7 +540,8 @@ def copy_to_clipboard(txt):
 
 def debug_log(message):
       if DEBUG_MODE:
-            print(f"[DEBUG] {message}")
+            # stderr: stdout är datakanalen (--key-only | --keys -)
+            print(f"[DEBUG] {message}", file=sys.stderr)
 
 # -------------------------------------------------
 # 2) Språk
@@ -621,7 +622,7 @@ def load_bibtex(file_paths, verbose=None):
         except OSError:
             pass
         if DEBUG_MODE:
-            print(f"[DEBUG] Loading from cache: {cfile}")
+            print(f"[DEBUG] Loading from cache: {cfile}", file=sys.stderr)
         bib_data = cached_entries
         # Återställ sökindex från cache
         if cached_index:
@@ -1241,7 +1242,7 @@ def generate_apa(entry, key=None, year_suffix=""):
     """
     if DEBUG_MODE:
         for fname, val in entry.items():
-            print(f"[DEBUG] {fname} : {val}")
+            print(f"[DEBUG] {fname} : {val}", file=sys.stderr)
     lab = _labels()
 
     # 1) Författare, eller redaktörer om författare saknas
@@ -2233,7 +2234,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     orig_len= len(line)
     if orig_len<= max_len:
         if DEBUG_MODE:
-            print(f"Debug: no trunk needed => raw_line_len={orig_len} <= {max_len}")
+            print(f"Debug: no trunk needed => raw_line_len={orig_len} <= {max_len}", file=sys.stderr)
         return line
 
     # Låt oss välja t.ex. keep_start=40, keep_end=40, men om max_len=95 => 40+40=80 => 
@@ -2243,7 +2244,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     keep_end=   min(40, max_len//2)
 
     if DEBUG_MODE:
-        print(f"Debug: truncate_in_middle_bigstring => orig_len={orig_len}, max_len={max_len}, keep_start={keep_start}, keep_end={keep_end}")
+        print(f"Debug: truncate_in_middle_bigstring => orig_len={orig_len}, max_len={max_len}, keep_start={keep_start}, keep_end={keep_end}", file=sys.stderr)
 
     # leta söktermer
     positions=[]
@@ -2264,13 +2265,13 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
             # klipp i slutet
             truncated= line[:max_len]
             if DEBUG_MODE:
-                print(f"Debug: no search terms => direct cut => len={len(truncated)}")
+                print(f"Debug: no search terms => direct cut => len={len(truncated)}", file=sys.stderr)
             return truncated
         trunked= line[:keep_start] + "..." + line[-keep_end:]
         if len(trunked)> max_len:
             trunked= trunked[:max_len]
         if DEBUG_MODE:
-            print(f"Debug: trunked-len={len(trunked)}")
+            print(f"Debug: trunked-len={len(trunked)}", file=sys.stderr)
         return trunked
 
     # vi har söktermer => bevara mitten
@@ -2284,7 +2285,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     combined= left_part+ middle+ right_part
     if len(combined)<= max_len:
         if DEBUG_MODE:
-            print(f"Debug: combined-len={len(combined)} => no further trunk.")
+            print(f"Debug: combined-len={len(combined)} => no further trunk.", file=sys.stderr)
         return combined
 
     # sätt in "..."
@@ -2292,7 +2293,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     candidate= left_part+ SEP+ middle+ SEP+ right_part
     cand_len= len(candidate)
     if DEBUG_MODE:
-        print(f"Debug: candidate-len={cand_len} vs max={max_len}")
+        print(f"Debug: candidate-len={cand_len} vs max={max_len}", file=sys.stderr)
     if cand_len<= max_len:
         return candidate
 
@@ -2310,7 +2311,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     if len(final)> max_len:
         final= final[:max_len]
     if DEBUG_MODE:
-        print(f"Debug: final-len={len(final)}. over={over}")
+        print(f"Debug: final-len={len(final)}. over={over}", file=sys.stderr)
     return final
 
 
@@ -2327,7 +2328,7 @@ def trunk_in_middle(text, query_terms, max_len, keep_start=7, keep_end=7):
     txt = text.strip()
     if len(txt) <= max_len:
         if DEBUG_MODE:
-            print(f"Debug: trunk_in_middle => no trunk, len={len(txt)} <= {max_len}")
+            print(f"Debug: trunk_in_middle => no trunk, len={len(txt)} <= {max_len}", file=sys.stderr)
         return txt
 
     # Hitta positioner för söktermer
@@ -2345,7 +2346,7 @@ def trunk_in_middle(text, query_terms, max_len, keep_start=7, keep_end=7):
             start_i = endp
 
     if DEBUG_MODE:
-        print(f"Debug: trunk_in_middle => len={len(txt)}, max_len={max_len}, #positions={len(positions)}")
+        print(f"Debug: trunk_in_middle => len={len(txt)}, max_len={max_len}, #positions={len(positions)}", file=sys.stderr)
 
     if not positions:
         # Ingen sökterm => enkel klipp
@@ -2498,7 +2499,7 @@ def truncate_line_exact(line, query_terms, max_len=95, keep_start=10, keep_end=1
     keep_len = sum(e0 - s0 for (s0, e0) in merged)
 
     if DEBUG_MODE:
-        print(f"Debug: truncate_line_exact => raw_len={n}, max_len={max_len}, keepLen={keep_len}, segments={merged}")
+        print(f"Debug: truncate_line_exact => raw_len={n}, max_len={max_len}, keepLen={keep_len}, segments={merged}", file=sys.stderr)
 
     # 4) Om keepLen >= max_len => klipp i slutet => line[:max_len]
     if keep_len >= max_len:

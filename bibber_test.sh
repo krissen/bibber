@@ -1868,6 +1868,12 @@ contains "--key-only/-k-meddelandet" "--key-only kan inte kombineras med -k." "$
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --key-only -f bib -1 x >/dev/null 2>"$TMP/e"; rc=$?
 check "--key-only med -f bib är ett fel" "2" "$rc"
 contains "--key-only/-f bib-meddelandet" "--key-only kan inte kombineras med -f bib." "$(cat "$TMP/e")"
+# -d får inte skriva i stdout, som är datakanalen för --key-only
+check "debug: -d blandar inte in sig i --key-only" "Dr2021" \
+    "$(run --lang sv -d -1 --key-only "Toleransens altare")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -d -k Org2025 >"$TMP/o" 2>"$TMP/e"
+contains "debug: utskriften går till stderr" "[DEBUG]" "$(cat "$TMP/e")"
+lacks "debug: inget debug i stdout" "[DEBUG]" "$(cat "$TMP/o")"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
