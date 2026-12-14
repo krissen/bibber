@@ -1756,16 +1756,18 @@ def _sort_text(text):
 # der o.d. räknas med i sorteringen. Bara svensk sortering; engelsk APA sorterar
 # på hela efternamnet (useprefix=true i biblatex-apa).
 _SV_PREFIX_IGNORED = ("af", "van", "von")
+# Artiklar som hör till prefixet: "van der Berg", "van den Akker", "ter Horst".
+_SV_PREFIX_ARTICLES = ("der", "den", "de", "dem", "des", "het", "ter", "ten", "zu")
 
 
 def _sort_surname(surname):
-    """Efternamnet som det sorteras: sv tar bort af/van/von (+ der), en inte."""
+    """Efternamnet som det sorteras: sv tar bort af/van/von (+ artikel), en inte."""
     if LANGUAGE != "sv":
         return surname
     words = surname.split()
     if words and words[0].casefold() in _SV_PREFIX_IGNORED:
         words = words[1:]
-        if words and words[0].casefold() == "der":
+        if words and words[0].casefold() in _SV_PREFIX_ARTICLES:
             words = words[1:]
     return " ".join(words)
 
