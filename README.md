@@ -35,7 +35,7 @@ bibber -1 search terms          # best match
 bibber -n 5 search terms        # five best matches
 bibber -q A -q B                # several searches, one APA-sorted list
 bibber "A | B"                  # the same, the searches separated by |
-bibber -q A -q B --key-only      # the citekeys instead, one per line
+bibber -q A -q B --key-only     # the citekeys instead, one per line
 bibber -q A -q B -i             # ask about every search, even certain ones
 bibber -q A -q B --no-interactive   # skip uncertain searches instead of asking
 bibber search terms             # interactive search (TUI)
