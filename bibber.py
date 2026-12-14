@@ -3019,38 +3019,6 @@ def interactive_shell():
 # -------------------------------------------------
 # Interaktiv kompakt vy
 # -------------------------------------------------
-def update_text_area_with_results(new_results):
-    """
-    Uppdaterar 'body_window' (en Window med FormattedTextControl) med nya rader.
-    Används ex. vid filtrering, så man bara visar de 'new_results'.
-    """
-    if not body_window:
-        return  # Om body_window inte är definierad, avbryt
-
-    # Bygg tokens (utan highlight här - men ni kan lägga in logik för 'selected_row' osv. om ni vill).
-    tokens = []
-    for r in new_results:
-        line = build_compact_line(
-            index=r.get("idx", 9999),  # Ni kan välja hur ni vill hantera index
-            score=r["score"],
-            key=r["key"],
-            authors=r["authors"],
-            year=r["year"],
-            title=r["title"],
-            query_terms=[],            # Valfritt highlight
-            max_len=COMPACT_MAX_CHARS
-        )
-        # Lägg till radbryt
-        line += "\n"
-        tokens.append(("", line))
-
-    # Sätt 'body_window.content' = en ny FormattedTextControl med dessa tokens
-    body_window.content = FormattedTextControl(
-        text=tokens,
-        focusable=True
-    )
-
-
 def _list_view_copy_kind(key_name, filter_active=False):
     """Vad en tangent i listvyn kopierar: "key", "reference" eller None.
 
@@ -3083,7 +3051,9 @@ def interactive_result_view_compact(results, query_terms):
     Fungerar även i äldre prompt_toolkit-versioner.
     Vi använder en scrollbar, highlightar vald rad och kan trycka "enter" etc.
 
-    - global body_window => så att update_text_area_with_results(...) kan referera till den.
+    - vyn äger den visade listan (shown, filtrerad eller ursprunglig);
+      filterdialogen sätter den via callbacken on_show, så att
+      markering, upp/ned och kopiering alltid avser de rader som syns.
     """
     _ensure_interactive_imports()
     global original_results, last_shown_results
@@ -3095,9 +3065,13 @@ def interactive_result_view_compact(results, query_terms):
     # Start med selected_row = 0
     selected_row = 0
 
+    # Den visade listan: ursprunglig, eller filtrerad efter '/'.
+    # All navigering och kopiering läser shown, aldrig results direkt.
+    shown = results
+
     # En liten funktion som bygger tokens-listan (en rad => ev. "reverse")
     def build_tokens_for_current_view():
-        return build_compact_tokens(results, query_terms, selected_row)
+        return build_compact_tokens(shown, query_terms, selected_row)
 
     # Skapa en FormattedTextControl baserat på tokens
     body_control = FormattedTextControl(
@@ -3117,6 +3091,18 @@ def interactive_result_view_compact(results, query_terms):
     kb = KeyBindings()
     floats = []
 
+    def set_shown(new_results):
+        """Sätt den visade listan, nollställ markeringen och rita om.
+
+        Ritar om via body_control.text (samma kontroll som fönstret
+        visar), så att markeringen på första raden syns och upp/ned
+        fortsätter att skriva till den kontroll som faktiskt visas.
+        """
+        nonlocal shown, selected_row
+        shown = new_results
+        selected_row = 0
+        body_control.text = build_tokens_for_current_view()
+
     @kb.add("q")
     def _(event):
         event.app.exit()
@@ -3131,14 +3117,14 @@ def interactive_result_view_compact(results, query_terms):
     @kb.add("down")
     def on_down(event):
         nonlocal selected_row
-        if selected_row < len(results) - 1:
+        if selected_row < len(shown) - 1:
             selected_row += 1
         body_control.text = build_tokens_for_current_view()
 
     def copy_selected(kind):
         """Kopiera referens eller citekey för markerad träff och visa vad."""
-        if 0 <= selected_row < len(results):
-            text = _copy_text_for_result(results[selected_row], kind)
+        if 0 <= selected_row < len(shown):
+            text = _copy_text_for_result(shown[selected_row], kind)
             copy_to_clipboard(text)
             show_popup_dialog(text, floats, body_window, kind=kind)
 
@@ -3159,8 +3145,8 @@ def interactive_result_view_compact(results, query_terms):
 
     @kb.add("/")
     def on_slash(event):
-        # Filtreringsdialog
-        show_filter_dialog(results, body_window, floats)
+        # Filtreringsdialog; on_show sätter vyns visade lista.
+        show_filter_dialog(results, body_window, floats, set_shown)
 
     @kb.add("backspace")
     def on_backspace(event):
@@ -3168,10 +3154,11 @@ def interactive_result_view_compact(results, query_terms):
         Återställ till originalresultat om ingen dialogruta är öppen.
         """
         global last_shown_results
+        nonlocal selected_row
         if not floats:
             debug_log("Backspace trycktes: återställer resultat.")
             last_shown_results = results
-            body_control.text = build_tokens_for_current_view()
+            set_shown(results)
         else:
             debug_log("Backspace ignorerades: dialogruta är öppen.")
 
@@ -3222,11 +3209,13 @@ def _filter_results(results, query):
     ]
 
 
-def show_filter_dialog(results, text_area, floats_list):
+def show_filter_dialog(results, text_area, floats_list, on_show):
     """
     Visar en modal dialog för att filtrera resultat.
-    Vid [Enter] kallas apply_filter(). Vid [Escape] stängs rutan.
-    När rutan stängs, återställs tangentbindningarna och fokus till 'text_area'.
+    Vid [Enter] kallas apply_filter(), som ger den filtrerade listan
+    till on_show (vyns callback, som sätter den visade listan).
+    Vid [Escape] stängs rutan. När rutan stängs, återställs
+    tangentbindningarna och fokus till 'text_area'.
     """
     input_box = TextArea(
         text="",
@@ -3244,16 +3233,14 @@ def show_filter_dialog(results, text_area, floats_list):
         debug_log(f"Filtrering: {len(filtered_results)} resultat matchar.")
 
         if not filtered_results:
-            text_area.text = "Inga träffar för filtret."
+            # Inga träffar: den visade listan lämnas orörd.
             debug_log("Inga träffar för filtret.")
         else:
-            # Uppdatera globala last_shown_results
+            # Uppdatera globala last_shown_results och vyns visade lista
             global last_shown_results
             last_shown_results = filtered_results
             debug_log(f"Filtrering: Uppdaterade last_shown_results med {len(filtered_results)} resultat.")
-
-            # Uppdatera själva text_area (eller Window) med nya rader
-            update_text_area_with_results(filtered_results)
+            on_show(filtered_results)
 
         close_dialog()
 
@@ -3265,7 +3252,7 @@ def show_filter_dialog(results, text_area, floats_list):
         last_shown_results = results
         debug_log(f"Antal resultat i återställd lista: {len(results)}.")
 
-        update_text_area_with_results(results)
+        on_show(results)
         close_dialog()
 
     def close_dialog():
