@@ -317,6 +317,7 @@ Interaktiva kommandon:
   sök <termer>     : Standardsökning
   sc <termer> [n]  : Kompakt sökning
   kopiera <index>  : Kopiera referens
+  nyckel <index>   : Kopiera citekey
   lang <sv|en>     : Byt språk
   hjälp            : Hjälptext
   avsluta          : Avsluta
@@ -2827,8 +2828,37 @@ def render_lines_with_highlight(lines, selected_index):
             out.append(line)
     return "\n".join(out)
 
-def _do_copy(index):
-    """Kopiera referens från den aktuella listan."""
+def _result_key(result):
+    """Citekeyn för en träff i en resultatlista.
+
+    Formaterade träffar bär nyckeln själva ("key", se
+    _format_scored_entries); saknas den faller vi tillbaka på "idx",
+    alltså postens plats i bib_data, som _do_copy gjorde förr.
+    """
+    key = result.get("key")
+    if key:
+        return key
+    keys = list(bib_data.keys())
+    return keys[result["idx"]]
+
+
+def _copy_text_for_result(result, kind="reference"):
+    """Texten som kopieras för en träff: referensen eller citekeyn."""
+    key = _result_key(result)
+    if kind == "key":
+        return key
+    return generate_apa(bib_data[key], key)
+
+
+def _copied_label(kind="reference"):
+    """Bekräftelsen säger vad som kopierades, på aktuellt språk."""
+    if kind == "key":
+        return "Nyckel kopierad" if LANGUAGE == "sv" else "Key copied"
+    return "Referens kopierad" if LANGUAGE == "sv" else "Reference copied"
+
+
+def _do_copy(index, kind="reference"):
+    """Kopiera referens eller citekey från den aktuella listan."""
 
     # Debug-info
     debug_log(f"Kopiering: Försöker kopiera index {index} från {len(last_shown_results)} resultat.")
@@ -2837,22 +2867,14 @@ def _do_copy(index):
         print("Ogiltigt index.")
         return
 
-    # Hämta sökresultatets "idx" som pekar in i bib_data
     result = last_shown_results[index]
-    real_idx = result["idx"]  # den index ni satte i _search_and_score_entries
+    text = _copy_text_for_result(result, kind)
 
-    # Hämta den riktiga bibposten:
-    keys = list(bib_data.keys())
-    key = keys[real_idx]
-    bib_entry = bib_data[key]
-
-    # Skicka bibposten till generate_apa:
-    apa = generate_apa(bib_entry, key)
-
-    # Output till användaren
-    print(f"\n{apa}\n")
-    copy_to_clipboard(apa)
-    debug_log(f"Referens kopierad: {apa}")
+    # Output till användaren: etiketten säger om det är referensen eller
+    # nyckeln som ligger i urklippet.
+    print(f"\n{_copied_label(kind)}: {text}\n")
+    copy_to_clipboard(text)
+    debug_log(f"{_copied_label(kind)}: {text}")
 
 def _print_help():
     if LANGUAGE=="sv":
@@ -2862,6 +2884,7 @@ Kommandon:
   sök <termer>          : Standard sök
   sc <termer> [antal]   : Kompakt sök
   kopiera <index>       : Kopiera referens
+  nyckel <index>        : Kopiera citekey
   lang <sv|en>          : Byt språk
   hjälp                 : Denna hjälp
   avsluta               : Avsluta
@@ -2873,6 +2896,7 @@ Commands:
   search <terms>        : Standard search
   sc <terms> [n]        : Compact search
   copy <index>          : Copy reference
+  key <index>           : Copy citekey
   lang <sv|en>          : Switch language
   help                  : This help
   exit                  : Quit
@@ -2949,6 +2973,19 @@ def interactive_shell():
                     print("Ange en siffra.\n")
                 continue
 
+            # nyckel/key kopierar citekeyn i stället för referensen,
+            # med samma indexering och felmeddelanden som kopiera/copy.
+            if cmd in ["key","nyckel"]:
+                if len(args)<2:
+                    print("Usage: key <index> / nyckel <index>")
+                    continue
+                try:
+                    ix= int(args[1])-1
+                    _do_copy(ix, kind="key")
+                except ValueError:
+                    print("Ange en siffra.\n")
+                continue
+
             if cmd in ["lang","language"]:
                 if len(args)<2:
                     print(f"Current language: {LANGUAGE}")
@@ -2982,36 +3019,11 @@ def interactive_shell():
 # -------------------------------------------------
 # Interaktiv kompakt vy
 # -------------------------------------------------
-def update_text_area_with_results(new_results):
-    """
-    Uppdaterar 'body_window' (en Window med FormattedTextControl) med nya rader.
-    Används ex. vid filtrering, så man bara visar de 'new_results'.
-    """
-    if not body_window:
-        return  # Om body_window inte är definierad, avbryt
-
-    # Bygg tokens (utan highlight här - men ni kan lägga in logik för 'selected_row' osv. om ni vill).
-    tokens = []
-    for r in new_results:
-        line = build_compact_line(
-            index=r.get("idx", 9999),  # Ni kan välja hur ni vill hantera index
-            score=r["score"],
-            key=r["key"],
-            authors=r["authors"],
-            year=r["year"],
-            title=r["title"],
-            query_terms=[],            # Valfritt highlight
-            max_len=COMPACT_MAX_CHARS
-        )
-        # Lägg till radbryt
-        line += "\n"
-        tokens.append(("", line))
-
-    # Sätt 'body_window.content' = en ny FormattedTextControl med dessa tokens
-    body_window.content = FormattedTextControl(
-        text=tokens,
-        focusable=True
-    )
+def _list_view_title():
+    """Titelraden i listvyn, med kopieringstangenterna på aktuellt språk."""
+    if LANGUAGE == "sv":
+        return "(Enter=kopiera referens, k=kopiera nyckel, /=filter, PageUp/Down, Up/Down, q=avsluta)"
+    return "(Enter=copy reference, k=copy key, /=filter, PageUp/Down, Up/Down, q=quit)"
 
 
 def interactive_result_view_compact(results, query_terms):
@@ -3020,7 +3032,9 @@ def interactive_result_view_compact(results, query_terms):
     Fungerar även i äldre prompt_toolkit-versioner.
     Vi använder en scrollbar, highlightar vald rad och kan trycka "enter" etc.
 
-    - global body_window => så att update_text_area_with_results(...) kan referera till den.
+    - vyn äger den visade listan (shown, filtrerad eller ursprunglig);
+      filterdialogen sätter den via callbacken on_show, så att
+      markering, upp/ned och kopiering alltid avser de rader som syns.
     """
     _ensure_interactive_imports()
     global original_results, last_shown_results
@@ -3032,9 +3046,13 @@ def interactive_result_view_compact(results, query_terms):
     # Start med selected_row = 0
     selected_row = 0
 
+    # Den visade listan: ursprunglig, eller filtrerad efter '/'.
+    # All navigering och kopiering läser shown, aldrig results direkt.
+    shown = results
+
     # En liten funktion som bygger tokens-listan (en rad => ev. "reverse")
     def build_tokens_for_current_view():
-        return build_compact_tokens(results, query_terms, selected_row)
+        return build_compact_tokens(shown, query_terms, selected_row)
 
     # Skapa en FormattedTextControl baserat på tokens
     body_control = FormattedTextControl(
@@ -3054,6 +3072,18 @@ def interactive_result_view_compact(results, query_terms):
     kb = KeyBindings()
     floats = []
 
+    def set_shown(new_results):
+        """Sätt den visade listan, nollställ markeringen och rita om.
+
+        Ritar om via body_control.text (samma kontroll som fönstret
+        visar), så att markeringen på första raden syns och upp/ned
+        fortsätter att skriva till den kontroll som faktiskt visas.
+        """
+        nonlocal shown, selected_row
+        shown = new_results
+        selected_row = 0
+        body_control.text = build_tokens_for_current_view()
+
     @kb.add("q")
     def _(event):
         event.app.exit()
@@ -3068,25 +3098,30 @@ def interactive_result_view_compact(results, query_terms):
     @kb.add("down")
     def on_down(event):
         nonlocal selected_row
-        if selected_row < len(results) - 1:
+        if selected_row < len(shown) - 1:
             selected_row += 1
         body_control.text = build_tokens_for_current_view()
 
+    def copy_selected(kind):
+        """Kopiera referens eller citekey för markerad träff och visa vad."""
+        if 0 <= selected_row < len(shown):
+            text = _copy_text_for_result(shown[selected_row], kind)
+            copy_to_clipboard(text)
+            show_popup_dialog(text, floats, body_window, kind=kind)
+
     @kb.add("enter")
     def on_enter(event):
-        if 0 <= selected_row < len(results):
-            actual_idx = results[selected_row]["idx"]
-            keys = list(bib_data.keys())
-            key = keys[actual_idx]
-            e = bib_data[key]
-            apa = generate_apa(e, key)
-            copy_to_clipboard(apa)
-            show_popup_dialog(apa, floats, body_window)
+        copy_selected("reference")
+
+    @kb.add("k")
+    def on_k(event):
+        # Hit når k bara i listvyn: filterdialogen har egna bindningar och får k som text där.
+        copy_selected("key")
 
     @kb.add("/")
     def on_slash(event):
-        # Filtreringsdialog
-        show_filter_dialog(results, body_window, floats)
+        # Filtreringsdialog; on_show sätter vyns visade lista.
+        show_filter_dialog(results, body_window, floats, set_shown)
 
     @kb.add("backspace")
     def on_backspace(event):
@@ -3097,7 +3132,7 @@ def interactive_result_view_compact(results, query_terms):
         if not floats:
             debug_log("Backspace trycktes: återställer resultat.")
             last_shown_results = results
-            body_control.text = build_tokens_for_current_view()
+            set_shown(results)
         else:
             debug_log("Backspace ignorerades: dialogruta är öppen.")
 
@@ -3122,7 +3157,7 @@ def interactive_result_view_compact(results, query_terms):
 
     frame = Frame(
         body_window,
-        title="(Enter=copy, /=filter, PageUp/Down, Up/Down, q=quit)"
+        title=_list_view_title()
     )
 
     root_container = FloatContainer(content=frame, floats=floats)
@@ -3148,11 +3183,13 @@ def _filter_results(results, query):
     ]
 
 
-def show_filter_dialog(results, text_area, floats_list):
+def show_filter_dialog(results, text_area, floats_list, on_show):
     """
     Visar en modal dialog för att filtrera resultat.
-    Vid [Enter] kallas apply_filter(). Vid [Escape] stängs rutan.
-    När rutan stängs, återställs tangentbindningarna och fokus till 'text_area'.
+    Vid [Enter] kallas apply_filter(), som ger den filtrerade listan
+    till on_show (vyns callback, som sätter den visade listan).
+    Vid [Escape] stängs rutan. När rutan stängs, återställs
+    tangentbindningarna och fokus till 'text_area'.
     """
     input_box = TextArea(
         text="",
@@ -3170,16 +3207,14 @@ def show_filter_dialog(results, text_area, floats_list):
         debug_log(f"Filtrering: {len(filtered_results)} resultat matchar.")
 
         if not filtered_results:
-            text_area.text = "Inga träffar för filtret."
+            # Inga träffar: den visade listan lämnas orörd.
             debug_log("Inga träffar för filtret.")
         else:
-            # Uppdatera globala last_shown_results
+            # Uppdatera globala last_shown_results och vyns visade lista
             global last_shown_results
             last_shown_results = filtered_results
             debug_log(f"Filtrering: Uppdaterade last_shown_results med {len(filtered_results)} resultat.")
-
-            # Uppdatera själva text_area (eller Window) med nya rader
-            update_text_area_with_results(filtered_results)
+            on_show(filtered_results)
 
         close_dialog()
 
@@ -3191,7 +3226,7 @@ def show_filter_dialog(results, text_area, floats_list):
         last_shown_results = results
         debug_log(f"Antal resultat i återställd lista: {len(results)}.")
 
-        update_text_area_with_results(results)
+        on_show(results)
         close_dialog()
 
     def close_dialog():
@@ -3233,14 +3268,15 @@ def show_filter_dialog(results, text_area, floats_list):
     app.layout.focus(input_box)
 
 
-def show_popup_dialog(apa_text, floats_list, text_area):
+def show_popup_dialog(text, floats_list, text_area, kind="reference"):
     """
-    Visar en modal dialog med 'apa_text'.
-    Stängs med Enter eller Escape. När den stängs
+    Visar en modal dialog med den kopierade texten ('text').
+    Titeln säger vad som kopierades (referens eller nyckel, kind)
+    på aktuellt språk. Stängs med Enter eller Escape. När den stängs
     återställs tangentbindningar och fokus till 'text_area'.
     """
     text_area_dialog = TextArea(
-        text=apa_text,
+        text=text,
         read_only=True,
         wrap_lines=True
     )
@@ -3261,7 +3297,7 @@ def show_popup_dialog(apa_text, floats_list, text_area):
         close_dialog()
 
     dlg = Dialog(
-        title="Kopierad!",
+        title=f"{_copied_label(kind)}!",
         body=text_area_dialog,
         buttons=[],  # Inga knappar
         width=60,

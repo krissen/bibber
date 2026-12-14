@@ -1932,6 +1932,69 @@ PY
 expected="$(printf '%s\n%s\n%s' "0 True" "1 True" "0")"
 check "väljaren: vald kandidat, överhopp och -i för säker sökning" "$expected" "$out"
 
+# --- REPL: nyckel/key kopierar citekeyn, kopiera referensen (#39, beslut 1 och 3)
+# Injicerad inmatning och ersatt copy_to_clipboard: ingen TTY, inget urklipp.
+out="$("$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
+import contextlib, importlib.machinery, importlib.util, io, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+m.load_bibtex([sys.argv[2]])
+keys = list(m.bib_data.keys())
+m.last_shown_results = [{"idx": keys.index("Dr2021"), "key": "Dr2021"},
+                        {"idx": keys.index("Bok2007"), "key": "Bok2007"}]
+copied = []
+m.copy_to_clipboard = copied.append
+m._ensure_interactive_imports()
+answers = iter(["nyckel 2", "key 1", "nyckel 9", "nyckel x", "nyckel", "avsluta"])
+class FakeSession:
+    def __init__(self, history=None):
+        pass
+    def prompt(self, text):
+        return next(answers)
+m.PromptSession = FakeSession
+m.FileHistory = lambda *a, **k: None
+m.LANGUAGE = "sv"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m.interactive_shell()
+out_sv = buf.getvalue()
+print("Nyckel kopierad: Bok2007" in out_sv)
+print("Nyckel kopierad: Dr2021" in out_sv)
+print("Ogiltigt index." in out_sv)
+print("Ange en siffra." in out_sv)
+print("Usage: key <index> / nyckel <index>" in out_sv)
+print(copied)
+answers = iter(["key 1", "kopiera 1", "exit"])
+copied.clear()
+m.LANGUAGE = "en"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m.interactive_shell()
+out_en = buf.getvalue()
+print("Key copied: Dr2021" in out_en)
+print("Reference copied:" in out_en)
+print(copied[0] == "Dr2021" if copied else False)
+print(copied[1].startswith("Jahnke, F. (2021). *Toleransens altare*")
+      if len(copied) > 1 else False)
+m.LANGUAGE = "sv"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m._print_help()
+print("nyckel <index>" in buf.getvalue() and "Kopiera citekey" in buf.getvalue())
+m.LANGUAGE = "en"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m._print_help()
+print("key <index>" in buf.getvalue() and "Copy citekey" in buf.getvalue())
+PY
+)"
+expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True "['Bok2007', 'Dr2021']" True True True True True True)"
+check "REPL nyckel/key: citekey, etiketter och felmeddelanden" "$expected" "$out"
+contains "REPL nyckel/key: --help-epilogen nämner nyckel" "nyckel <index>" \
+    "$("$PY" "$BIBBER" --help)"
+
 # --- --key-only: nycklar i stället för referenser, en per rad (#38)
 check "--key-only -1" "Dr2021" "$(run --lang sv -1 --key-only "Toleransens altare")"
 check "--key-only utan -1/-n ger bästa träff" "Dr2021" \
@@ -2264,6 +2327,96 @@ print(len(m._filter_results(rader, "c, d")))
 PY
 )"
 check "listvyns filter: nyckelkolumnen" "$(printf '2\n1')" "$out"
+
+# --- Listvyn i riktig körning: k nyckel, Enter referens, k i filtret är text (#39, beslut 2 och 3)
+# Vyn körs med prompt_toolkits pipe-input och DummyOutput (ingen TTY);
+# bara copy_to_clipboard ersätts (med en lista). Application och TextArea
+# wrappas bara för att observera: appen som ska avslutas och
+# dialogrutorna vars texter läses. Objekten är de riktiga.
+# Ett häng i vyn ska bli en FAIL-rad, inte ett tyst stopp: tidsgräns om timeout finns.
+timeout_cmd=""
+command -v timeout >/dev/null 2>&1 && timeout_cmd="timeout 60"
+out="$($timeout_cmd "$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
+import importlib.machinery, importlib.util, sys, threading, time
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+m.load_bibtex([sys.argv[2]])
+m.LANGUAGE = "sv"
+title_of = getattr(m, "_list_view_title", lambda: "")
+print("k=" in title_of() and "kopiera nyckel" in title_of())
+m.LANGUAGE = "en"
+print("k=" in title_of() and "copy key" in title_of())
+m.LANGUAGE = "sv"
+label_of = getattr(m, "_copied_label", lambda kind="reference": "")
+print(label_of("key") == "Nyckel kopierad"
+      and label_of("reference") == "Referens kopierad")
+m.LANGUAGE = "en"
+print(label_of("key") == "Key copied"
+      and label_of("reference") == "Reference copied")
+m.LANGUAGE = "sv"
+m._ensure_interactive_imports()
+from prompt_toolkit.application import create_app_session
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output import DummyOutput
+copied = []
+m.copy_to_clipboard = copied.append
+apps = []
+RealApp = m.Application
+def App(*a, **k):
+    x = RealApp(*a, **k)
+    apps.append(x)
+    return x
+m.Application = App
+areas = []
+RealTA = m.TextArea
+def TA(*a, **k):
+    x = RealTA(*a, **k)
+    areas.append(x)
+    return x
+m.TextArea = TA
+keys = list(m.bib_data.keys())
+results = [{"idx": keys.index("Dr2021"), "key": "Dr2021", "score": 100.0,
+            "authors": "Jahnke, F", "year": "2021",
+            "title": "Toleransens altare"},
+           {"idx": keys.index("Bok2007"), "key": "Bok2007", "score": 90.0,
+            "authors": "Bakker, C", "year": "2007",
+            "title": "Researching RE teachers"}]
+def run(tokens):
+    """Kör listvyn med tangenterna tokens (en sträng per tangenttryckning,
+    så att pilens escape-sekvens skickas som en enhet) och ge tillbaka
+    (kopierade texter, dialogruta-texter)."""
+    copied.clear()
+    areas.clear()
+    apps.clear()
+    with create_pipe_input() as inp, create_app_session(input=inp, output=DummyOutput()):
+        def feed():
+            time.sleep(0.5)
+            for tok in tokens:
+                inp.send_text(tok)
+                time.sleep(0.35)
+            time.sleep(0.8)
+            if apps:
+                apps[0].loop.call_soon_threadsafe(apps[0].exit)
+        threading.Thread(target=feed, daemon=True).start()
+        m.interactive_result_view_compact(results, [])
+    return list(copied), [a.text for a in areas]
+print(run(["k"])[0] == ["Dr2021"])
+print(run(["\r"])[0] == ["Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University]."])
+print(run(["\x1b[B", "k"])[0] == ["Bok2007"])
+c, t = run(["/", "k"])
+print(c == [] and t == ["k"])
+print(run(["/", "b", "o", "k", "\r", "k"])[0] == ["Bok2007"])
+print(run(["/", "b", "o", "k", "\r", "\r"])[0] == ["Bakker, C., & Heimbrock, H.-G. (Red.). (2007). *Researching RE teachers: RE teachers as researchers*. Waxmann. https://doi.org/10.1000/bok"])
+print(run(["/", "b", "o", "k", "\r", "\x1b[B", "k"])[0] == ["Bok2007"])
+c, t = run(["/", "b", "o", "k", "\r", "\x7f", "k"])
+print(c == ["Dr2021"]
+      and [r["key"] for r in m.last_shown_results] == ["Dr2021", "Bok2007"])
+PY
+)"
+expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True True True)"
+check "listvyn: k nyckel, Enter referens, pil ned, k i filtret text, filtrerad kopiering" "$expected" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
