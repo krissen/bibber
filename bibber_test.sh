@@ -1785,11 +1785,25 @@ for lang in ("sv", "en"):
 PY
 )"
 expected="$(cat <<'EOF'
-sv partikel=(('beethoven', 'l.'),) de=(('de la cruz', 'j.'),) å=(('^0sberg', 'a.'),) ö=(('^3berg', 'o.'),) z=(('zorn', 'z.'),) ü=(('ybel', 'u.'),) org=(('skolverket', ''),) grupp=(('skolverket, sverige', ''),) uå=(('alpha book', ''),) en=(('doe', 'j.'),) smithj=(('smith', 'j.'),) smitha=(('smith', 'a.'),) flera=(('doe', 'j.'), ('roe', 'r.'))
-en partikel=(('von beethoven', 'l.'),) de=(('de la cruz', 'j.'),) å=(('asberg', 'a.'),) ö=(('oberg', 'o.'),) z=(('zorn', 'z.'),) ü=(('ubel', 'u.'),) org=(('skolverket', ''),) grupp=(('skolverket, sverige', ''),) uå=(('alpha book', ''),) en=(('doe', 'j.'),) smithj=(('smith', 'j.'),) smitha=(('smith', 'a.'),) flera=(('doe', 'j.'), ('roe', 'r.'))
+sv partikel=(('beethoven', 'l.', 1),) de=(('de la cruz', 'j.', 0),) å=(('^0sberg', 'a.', 0),) ö=(('^3berg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ybel', 'u.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
+en partikel=(('von beethoven', 'l.', 0),) de=(('de la cruz', 'j.', 0),) å=(('asberg', 'a.', 0),) ö=(('oberg', 'o.', 0),) z=(('zorn', 'z.', 0),) ü=(('ubel', 'u.', 0),) org=(('skolverket', '', 0),) grupp=(('skolverket, sverige', '', 0),) uå=(('alpha book', '', 0),) en=(('doe', 'j.', 0),) smithj=(('smith', 'j.', 0),) smitha=(('smith', 'a.', 0),) flera=(('doe', 'j.', 0), ('roe', 'r.', 0))
 EOF
 )"
 check "sortering: partiklar, diakriter och personer sv/en" "$expected" "$out"
+
+# --- A1: i sv går "von X" efter lika "X", i en sorteras det under v (SOU1965_36)
+cat > "$TMP/prefix.bib" <<'EOF'
+@book{PrefixBrom, author = {Brömssen, Kerstin}, title = {Zqxbrom}, year = {2010}}
+@book{PrefixVon, author = {von Brömssen, Kerstin}, title = {Zqxvon}, year = {2005}}
+@book{PrefixEk, author = {Ek, Erik}, title = {Zqxek}, year = {2000}}
+EOF
+prun() { "$PY" "$BIBBER" -b "$TMP/prefix.bib" "$@" 2>/dev/null; }
+check "prefix: sv, von efter Brömssen" "$(printf 'PrefixBrom\nPrefixVon\nPrefixEk')" \
+    "$(prun --lang sv --key-only -q zqxbrom -q zqxvon -q zqxek)"
+check "prefix: sv, oberoende av sökordningen" "$(printf 'PrefixBrom\nPrefixVon\nPrefixEk')" \
+    "$(prun --lang sv --key-only -q zqxek -q zqxvon -q zqxbrom)"
+check "prefix: en, von under v" "$(printf 'PrefixBrom\nPrefixEk\nPrefixVon')" \
+    "$(prun --lang en --key-only -q zqxbrom -q zqxvon -q zqxek)"
 
 # --- Kompaktvyn visar nyckeln, och den överlever trunkering (#38)
 out="$("$PY" - "$BIBBER" <<'PY'

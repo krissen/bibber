@@ -1743,24 +1743,29 @@ def _sort_surname(surname):
 
 
 def _sort_name_element(raw_name):
-    """Ett namns plats i sorteringen: (efternamn, initialer).
+    """Ett namns plats i sorteringen: (efternamn, initialer, prefix).
 
-    Efternamnet sorteras med _sort_surname (sv tar bort af/van/von).
-    Initialerna skiljer personer med samma efternamn: UU2026apa7reflist
-    (Uppsala universitetsbibliotek, "Cite using APA 7: Reference list"):
-    "If there are more than one author with the same surname you sort the
-    reference according to first initial." Ett klamrat gruppnamn sorteras
-    helt -- kommatecknet i {Skolverket, Sverige} klipps inte.
+    Efternamnet sorteras med _sort_surname (sv tar bort af/van/von, se
+    SOU1965_36 nedan). Initialerna skiljer personer med samma efternamn:
+    UU2026apa7reflist (Uppsala universitetsbibliotek, "Cite using APA 7:
+    Reference list"): "If there are more than one author with the same
+    surname you sort the reference according to first initial." Prefixet är
+    en brytflagga sist: ett namn med prefix sorteras efter samma namn utan
+    (SOU1965_36: "placerade efter lika namn utan prefix"), men initialerna
+    skiljer olika personer först. Ett klamrat gruppnamn sorteras helt --
+    kommatecknet i {Skolverket, Sverige} klipps inte.
     """
     if _is_literal_name(raw_name):
-        return (_sort_text(safe_latex_to_text(raw_name).strip()), "")
+        return (_sort_text(safe_latex_to_text(raw_name).strip()), "", 0)
     parts, _jr = _parse_name(raw_name)
     surname = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
-    return (_sort_text(_sort_surname(surname)), _sort_text(_initials(parts.first)))
+    stripped = _sort_surname(surname)
+    return (_sort_text(stripped), _sort_text(_initials(parts.first)),
+            1 if stripped != surname else 0)
 
 
 def _author_sort_key(entry):
-    """Författardelen av sorteringsnyckeln: en tuple av (efternamn, initialer).
+    """Författardelen av sorteringsnyckeln: en tuple av (efternamn, initialer, prefix).
 
     Namnen tas ur BibTeX:s namnregler (_parse_name), så partiklar ingår i
     efternamnet och kollektiva namn sorteras hela. I ett kapitel är editor
@@ -1776,7 +1781,7 @@ def _author_sort_key(entry):
     if not raw.strip():
         title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
         title = safe_latex_to_text(title).replace("{", "").replace("}", "")
-        return ((_sort_text(_suffix_title_key(title)), ""),)
+        return ((_sort_text(_suffix_title_key(title)), "", 0),)
     raw_names, _has_others = _name_list(raw)
     return tuple(_sort_name_element(name) for name in raw_names)
 
