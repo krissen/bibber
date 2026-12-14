@@ -3051,6 +3051,32 @@ def update_text_area_with_results(new_results):
     )
 
 
+def _list_view_copy_kind(key_name, filter_active=False):
+    """Vad en tangent i listvyn kopierar: "key", "reference" eller None.
+
+    Enter kopierar referensen och k citekeyn för markerad träff. När
+    filtret är aktivt (efter /) är k vanlig text i filterrutan och
+    Enter bekräftar själva filtret, så inget kopieras här: valet
+    stannar i hjälparen så att det går att testa utan TTY, även om
+    dialogrutan också ersätter tangentbindningarna medan den är öppen
+    (show_filter_dialog).
+    """
+    if filter_active:
+        return None
+    if key_name == "k":
+        return "key"
+    if key_name == "enter":
+        return "reference"
+    return None
+
+
+def _list_view_title():
+    """Titelraden i listvyn, med kopieringstangenterna på aktuellt språk."""
+    if LANGUAGE == "sv":
+        return "(Enter=kopiera referens, k=kopiera nyckel, /=filter, PageUp/Down, Up/Down, q=avsluta)"
+    return "(Enter=copy reference, k=copy key, /=filter, PageUp/Down, Up/Down, q=quit)"
+
+
 def interactive_result_view_compact(results, query_terms):
     """
     Interaktiv kompakt vy baserad på Window+FormattedTextControl i stället för TextArea.
@@ -3109,16 +3135,27 @@ def interactive_result_view_compact(results, query_terms):
             selected_row += 1
         body_control.text = build_tokens_for_current_view()
 
+    def copy_selected(kind):
+        """Kopiera referens eller citekey för markerad träff och visa vad."""
+        if 0 <= selected_row < len(results):
+            text = _copy_text_for_result(results[selected_row], kind)
+            copy_to_clipboard(text)
+            show_popup_dialog(text, floats, body_window, kind=kind)
+
     @kb.add("enter")
     def on_enter(event):
-        if 0 <= selected_row < len(results):
-            actual_idx = results[selected_row]["idx"]
-            keys = list(bib_data.keys())
-            key = keys[actual_idx]
-            e = bib_data[key]
-            apa = generate_apa(e, key)
-            copy_to_clipboard(apa)
-            show_popup_dialog(apa, floats, body_window)
+        kind = _list_view_copy_kind("enter", filter_active=bool(floats))
+        if kind:
+            copy_selected(kind)
+
+    @kb.add("k")
+    def on_k(event):
+        # I filterläget är k text i filterrutan, inte kopiering; då
+        # når tangenten ändå inte hit eftersom dialogrutan har egna
+        # bindningar, men hjälparen avgör så att beteendet är detsamma.
+        kind = _list_view_copy_kind("k", filter_active=bool(floats))
+        if kind:
+            copy_selected(kind)
 
     @kb.add("/")
     def on_slash(event):
@@ -3159,7 +3196,7 @@ def interactive_result_view_compact(results, query_terms):
 
     frame = Frame(
         body_window,
-        title="(Enter=copy, /=filter, PageUp/Down, Up/Down, q=quit)"
+        title=_list_view_title()
     )
 
     root_container = FloatContainer(content=frame, floats=floats)
@@ -3270,14 +3307,15 @@ def show_filter_dialog(results, text_area, floats_list):
     app.layout.focus(input_box)
 
 
-def show_popup_dialog(apa_text, floats_list, text_area):
+def show_popup_dialog(text, floats_list, text_area, kind="reference"):
     """
-    Visar en modal dialog med 'apa_text'.
-    Stängs med Enter eller Escape. När den stängs
+    Visar en modal dialog med den kopierade texten ('text').
+    Titeln säger vad som kopierades (referens eller nyckel, kind)
+    på aktuellt språk. Stängs med Enter eller Escape. När den stängs
     återställs tangentbindningar och fokus till 'text_area'.
     """
     text_area_dialog = TextArea(
-        text=apa_text,
+        text=text,
         read_only=True,
         wrap_lines=True
     )
@@ -3298,7 +3336,7 @@ def show_popup_dialog(apa_text, floats_list, text_area):
         close_dialog()
 
     dlg = Dialog(
-        title="Kopierad!",
+        title=f"{_copied_label(kind)}!",
         body=text_area_dialog,
         buttons=[],  # Inga knappar
         width=60,
