@@ -1688,5 +1688,81 @@ EOF
 )"
 check "lint: förslagen är råa, giltiga och lintrena" "$expected" "$out"
 
+# --- Flersökning (#38): -q upprepas och | skiljer sökningar; listan är APA-sorterad
+flera_expected="$(printf '%s\n\n%s' \
+    "Huvud, A. (2000). *Från huvudfilen*. Förlag." \
+    "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University].")"
+out="$(run --lang sv -q "Från huvudfilen" -q "Toleransens altare")"
+check "flersökning: två referenser i APA-ordning" "$flera_expected" "$out"
+check "flersökning: | ger samma som -q" "$flera_expected" \
+    "$(run --lang sv "Från huvudfilen | Toleransens altare")"
+check "flersökning: given ordning spelar ingen roll" "$flera_expected" \
+    "$(run --lang sv -q "Toleransens altare" -q "Från huvudfilen")"
+check "flersökning: dublett skrivs en gång" \
+    "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University]." \
+    "$(run --lang sv -q "Toleransens altare" -q "Jahnke 2021")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -1 >/dev/null 2>"$TMP/e"; rc=$?
+check "flersökning: -1 med flera sökningar är ett fel" "2" "$rc"
+contains "flersökning: felmeddelandet" "kan inte användas med flera sökningar" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -k Org2025 >/dev/null 2>"$TMP/e"; rc=$?
+check "flersökning: -q med -k är ett fel" "2" "$rc"
+contains "flersökning: -q/-k-meddelandet" "-q kan inte kombineras med -k." "$(cat "$TMP/e")"
+
+# --- Osäker sökning utan TTY: hoppas över med varning, exitkod 1
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Skolverket 2025 Läroplan" \
+    -q "Toleransens altare" </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "osäker utan TTY: exitkod 1" "1" "$rc"
+contains "osäker utan TTY: varningen namnger sökningen" \
+    "Osäker sökning hoppades över: Skolverket 2025 Läroplan" "$(cat "$TMP/e")"
+contains "osäker utan TTY: kandidaternas nycklar" "kandidater: Org2025" "$(cat "$TMP/e")"
+contains "osäker utan TTY: säkra sökningar står kvar" "Toleransens altare" "$(cat "$TMP/o")"
+
+# --- Årssuffix och år utan datum i flersökningslistan
+cat > "$TMP/flera.bib" <<'EOF'
+@book{SammaB, author = {Samma, Sara}, title = {Beta}, year = {2000}}
+@book{SammaA, author = {Samma, Sara}, title = {Alfa}, year = {2000}}
+@book{SammaU, author = {Samma, Sara}, title = {Utan}}
+@book{SammaD, author = {Samma, Sara}, title = {Med}, year = {1999}}
+EOF
+out="$("$PY" "$BIBBER" -b "$TMP/flera.bib" --lang sv -q "Samma Beta" -q "Samma Alfa" 2>/dev/null)"
+check "flersökning: årssuffix i listan" \
+    "$(printf '%s\n\n%s' "Samma, S. (2000a). *Alfa*." "Samma, S. (2000b). *Beta*.")" "$out"
+out="$("$PY" "$BIBBER" -b "$TMP/flera.bib" --lang sv -q "Samma Med" -q "Samma Utan" 2>/dev/null)"
+check "flersökning: u.å. före daterat (PurdueOWLndapa7authors)" \
+    "$(printf '%s\n\n%s' "Samma, S. (u.å.). *Utan*." "Samma, S. (1999). *Med*.")" "$out"
+
+# --- Sorteringsnyckeln: partiklar och diakriter per --lang
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+cases = [
+    ("partikel", {"entrytype": "book", "author": "von Beethoven, Ludwig"}),
+    ("de", {"entrytype": "book", "author": "de la Cruz, Juan"}),
+    ("å", {"entrytype": "book", "author": "Åsberg, Anna"}),
+    ("ö", {"entrytype": "book", "author": "Öberg, Olle"}),
+    ("z", {"entrytype": "book", "author": "Zorn, Zeb"}),
+    ("ü", {"entrytype": "book", "author": "Übel, Ulla"}),
+    ("org", {"entrytype": "book", "author": "{Skolverket}"}),
+    ("uå", {"entrytype": "book", "title": "The Alpha book"}),
+    ("en", {"entrytype": "book", "author": "Doe, Jane"}),
+    ("flera", {"entrytype": "book", "author": "Doe, Jane and Roe, Rick"}),
+]
+for lang in ("sv", "en"):
+    m.LANGUAGE = lang
+    print(lang, " ".join(
+        f"{label}={str(m._author_sort_key(e)).replace(chr(92) + 'x7f', '^')}"
+        for label, e in cases))
+PY
+)"
+expected="$(cat <<'EOF'
+sv partikel=('beethoven',) de=('de la cruz',) å=('^0sberg',) ö=('^3berg',) z=('zorn',) ü=('ybel',) org=('skolverket',) uå=('alpha book',) en=('doe',) flera=('doe', 'roe')
+en partikel=('von beethoven',) de=('de la cruz',) å=('asberg',) ö=('oberg',) z=('zorn',) ü=('ubel',) org=('skolverket',) uå=('alpha book',) en=('doe',) flera=('doe', 'roe')
+EOF
+)"
+check "sortering: partiklar och diakriter sv/en" "$expected" "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

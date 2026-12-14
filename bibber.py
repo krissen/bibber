@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 
 import bibtexparser
 from bibtexparser.middlewares.names import parse_single_name_into_parts
@@ -323,6 +324,10 @@ Interaktiva kommandon:
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("query", nargs="*", help="Söktermer")
+    parser.add_argument("-q", "--query", action="append", dest="queries", metavar="SÖKNING",
+                        help="Sökning; kan upprepas, och varje värde får bära flera "
+                             "sökningar åtskilda med '|'. Varje sökning ger sin bästa "
+                             "träff, och listan sorteras som en APA-referenslista")
     parser.add_argument("-f", "--format", choices=["apa", "bib"], default="apa",
                         help="Outputformat (default: apa)")
     # extend, inte standardvärdet store: annars ersätter varje upprepad -k den
@@ -747,6 +752,11 @@ THESIS_TYPE_KEYS = {
 
 def _labels():
     return APA_LABELS.get(LANGUAGE, APA_LABELS["en"])
+
+
+def _msg(sv, en):
+    """Meddelandet på utskriftens språk (--lang)."""
+    return sv if LANGUAGE == "sv" else en
 
 
 def _cap_after_colon(text):
@@ -1678,6 +1688,88 @@ def year_suffixes(found):
     return result
 
 
+# Svensk kollation efter CLDR2026collationsv
+# (https://www.unicode.org/cldr/charts/latest/collation/sv.html):
+# å ä æ ö ø œ står efter z, i den ordningen, och ü hör till y-gruppen.
+# Märket \u007f sorterar efter alla vanliga tecken, så "märke + siffra" ger
+# sidans ordning utan att krocka med någon bokstav.
+_SV_AFTER_Z = {"å": 0, "ä": 1, "æ": 2, "ö": 3, "ø": 4, "œ": 5}
+_SV_MARK = "\u007f"
+
+
+def _sort_text(text):
+    """Sorteringstext enligt --lang.
+
+    en: diakriterna viks bort (UTS2026uca, UTS #10 avsnitt 1.1: accenter
+    ignoreras när basbokstäverna skiljer sig).
+    sv: å ä æ ö ø œ efter z i den ordningen och ü som y, resten som en
+    (CLDR2026collationsv, se _SV_AFTER_Z).
+    """
+    text = text.casefold()
+    if LANGUAGE == "sv":
+        text = text.replace("ü", "y")
+        text = "".join(_SV_MARK + str(_SV_AFTER_Z[c]) if c in _SV_AFTER_Z else c
+                       for c in text)
+    return _without_diacritics(text)
+
+
+# SOU 1965:36, förordet s. 6: namn med prefixen af, van, van der, von, von der
+# o.d. placeras efter lika namn utan prefix, medan de, d', de la, der o.d.
+# räknas med i sorteringen. Bara svensk sortering; engelsk APA sorterar på hela
+# efternamnet (useprefix=true i biblatex-apa).
+_SV_PREFIX_IGNORED = ("af", "van", "von")
+
+
+def _sort_surname(surname):
+    """Efternamnet som det sorteras: sv tar bort af/van/von (+ der), en inte."""
+    if LANGUAGE != "sv":
+        return surname
+    words = surname.split()
+    if words and words[0].casefold() in _SV_PREFIX_IGNORED:
+        words = words[1:]
+        if words and words[0].casefold() == "der":
+            words = words[1:]
+    return " ".join(words)
+
+
+def _author_sort_key(entry):
+    """Författardelen av sorteringsnyckeln: en tuple av efternamn (#38).
+
+    Efternamnen tas ur _person_list, som ger samma namn som utskriften
+    (partiklar ingår, kollektiva namn står hela, 'and others' trunkeras).
+    I ett kapitel är editor bokens redaktör och räknas inte som upphovsman
+    (som _suffix_group_key). Utan författare och redaktör står titeln på
+    författarplatsen (PurdueOWLndapa7authors), utan inledande a/an/the
+    (McAdoo2022apaalphabetize).
+    """
+    entrytype = entry.get("entrytype", "").lower()
+    raw = entry.get("author", "")
+    if not raw and entrytype not in ("incollection", "inbook"):
+        raw = entry.get("editor", "")
+    if not raw.strip():
+        title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+        title = safe_latex_to_text(title).replace("{", "").replace("}", "")
+        return (_sort_text(_suffix_title_key(title)),)
+    names = []
+    etal = _labels()["etal"]
+    for name in _person_list(raw):
+        if name == etal or "..." in name:
+            break
+        names.append(_sort_text(_sort_surname(name.split(",")[0].strip())))
+    return tuple(names)
+
+
+def _reference_sort_key(entry):
+    """Nyckel för APA 7-ordning av en referenslista (#38).
+
+    (författare, år, titelns ordning). Tomt år sorteras före daterade verk
+    (PurdueOWLndapa7authors). Titelns ordning är _suffix_sort_key, samma som
+    årssuffixen använder, så listans ordning och a/b stämmer alltid överens.
+    """
+    year = (entry.get("year", "") or (entry.get("date", "") or "")[:4]).strip()
+    return (_author_sort_key(entry), year, _suffix_sort_key(entry))
+
+
 def get_reference_by_key(citation_key, output_format="apa"):
     """
     Hämtar referens baserat på citation key.
@@ -1707,6 +1799,23 @@ def _query_terms(query_parts):
     return [term for part in query_parts for term in part.lower().split()]
 
 
+def _split_queries(query_parts):
+    """Delar söksträngar på '|' till enskilda sökningar (#38).
+
+    Varje -q-värde och de positionella argumenten (sammanfogade) delas,
+    så "a | b", ["a", "|", "b"] och -q "a" -q "b" ger samma två sökningar.
+    Tomma delar ("a |", "a || b") hoppas över. '|' är alltid separator och
+    går inte att söka efter literalt.
+    """
+    queries = []
+    for part in query_parts:
+        for piece in part.split("|"):
+            piece = piece.strip()
+            if piece:
+                queries.append(piece)
+    return queries
+
+
 def get_first_search_result(query_terms, output_format="apa"):
     """
     Kör sökning och returnerar första träffen.
@@ -1727,17 +1836,7 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
     Returns:
         Formaterad referens(er) eller None om inga träffar
     """
-    if not bib_data:
-        return None
-
-    if not query_terms:
-        return None
-
-    qterms = _query_terms(query_terms)
-    if not qterms:
-        return None
-    scored = _search_and_score_entries(qterms, limit=limit)
-
+    scored = _top_matches(query_terms, limit)
     if not scored:
         return None
 
@@ -1749,6 +1848,66 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
         lines.append(get_output(key, entry, output_format))
 
     return "\n".join(lines)
+
+
+def _top_matches(query_terms, limit):
+    """De N bästa träffarna som _format_scored_entries-dictar, eller []."""
+    if not bib_data:
+        return []
+    qterms = _query_terms(query_terms)
+    if not qterms:
+        return []
+    return _search_and_score_entries(qterms, limit=limit)
+
+
+def search_multiple(queries, output_format="apa"):
+    """Bygger en APA-sorterad referenslista ur flera sökningar (#38).
+
+    Varje sökning väljer sin bästa träff. En osäker sökning (se _uncertain)
+    hoppas över med en varning på stderr. Två sökningar som pekar på samma
+    post skrivs en gång. Listan sorteras som en APA 7-referenslista (se
+    _reference_sort_key) och får årssuffix som -k.
+
+    Args:
+        queries: lista av sökningar (strängar, redan delade på '|')
+        output_format: 'apa' eller 'bib'
+
+    Returns:
+        Exitkoden: 0 om listan är komplett, 1 om någon sökning hoppades över.
+    """
+    keys = list(bib_data.keys())
+    found = []
+    seen = set()
+    skipped = 0
+    for query in queries:
+        qterms = _query_terms([query])
+        scored = _score_entries(qterms)
+        if not scored:
+            print(_msg(f"Inga träffar för: {query}", f"No hits for: {query}"),
+                  file=sys.stderr)
+            skipped += 1
+            continue
+        candidates = _format_scored_entries(scored, limit=5)
+        if _uncertain(qterms, scored):
+            cand_keys = ", ".join(keys[c["idx"]] for c in candidates)
+            print(_msg(f"Osäker sökning hoppades över: {query} (kandidater: {cand_keys})",
+                       f"Uncertain query skipped: {query} (candidates: {cand_keys})"),
+                  file=sys.stderr)
+            skipped += 1
+            continue
+        key = keys[candidates[0]["idx"]]
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append((key, bib_data[key]))
+
+    found.sort(key=lambda ke: _reference_sort_key(ke[1]))
+    suffixes = year_suffixes(found) if output_format != "bib" else {}
+    outputs = [get_output(key, entry, output_format, suffixes.get(key, ""))
+               for key, entry in found]
+    if outputs:
+        print("\n\n".join(outputs))
+    return 1 if skipped else 0
 
 
 # -------------------------------------------------
@@ -1944,6 +2103,52 @@ def _score_entries(qterms):
     # Sortera på poäng + år
     scored.sort(key=lambda x: (x[1], _try_int_year(arr[x[0]].get("year", ""))), reverse=True)
     return scored
+
+
+def _without_diacritics(text):
+    """Gemener utan diakriter: 'Jönsson' -> 'jonsson'.
+
+    UTS2026uca (UTS #10, avsnitt 1.1): basbokstäverna är det viktigaste, och
+    accentskillnader ignoreras när basbokstäverna skiljer sig.
+    """
+    text = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _exact_terms(idx, qterms):
+    """Antal termer som matchar posten exakt, som _score_entries räknar det.
+
+    Siffra jämförs med year-fältet, andra termer med sökindexets text
+    (titel + författare + tidskrift). Diakriter viks bort: sökningen matchar
+    redan 'Jönsson' fuzzy för 'jonsson', och regeln ska inte flagga en
+    korrekt träff för det.
+    """
+    _prepare_processed_entries()
+    entry = list(bib_data.values())[idx]
+    combined = _without_diacritics(processed_entries_cache[idx][1])
+    n = 0
+    for term in qterms:
+        if term.isdigit():
+            if term == entry.get("year", ""):
+                n += 1
+        elif _without_diacritics(term) in combined:
+            n += 1
+    return n
+
+
+def _uncertain(qterms, scored):
+    """Sant när det bästa valet är osäkert (#38).
+
+    Osäkert när toppen inte matchar alla termer exakt, eller när tvåan har
+    samma poäng som toppen: då avgör tiebreak (år), inte poängen. Mätt mot
+    kallor.bib (2941 poster, 183 sökningar, tools/measure_uncertainty.py):
+    regeln fångade alla 23 felaktiga toppar med 0 falska larm och 0 missar.
+    En marginalregel (< 10 poäng eller >= 90 % av toppen) gav samma
+    fångster men 10 falska larm.
+    """
+    top_idx, top_score = scored[0]
+    second = scored[1][1] if len(scored) > 1 else 0.0
+    return _exact_terms(top_idx, qterms) < len(qterms) or second >= top_score - 1e-9
 
 
 def _format_scored_entries(scored, limit=None):
@@ -3098,6 +3303,11 @@ def main():
             sys.exit(1)
     args.key = keys or None
 
+    if args.key and args.queries:
+        print(_msg("-q kan inte kombineras med -k.",
+                   "-q cannot be combined with -k."), file=sys.stderr)
+        sys.exit(2)
+
     # Översatta titlar: --no-translation stänger av alla, --no-translation-for en post.
     NO_TRANSLATION_ALL = args.no_translation
     NO_TRANSLATION_KEYS.update(k.lower() for k in args.no_translation_for or [])
@@ -3144,6 +3354,19 @@ def main():
     if bib_file:
         load_bibtex(bib_file, verbose=VERBOSE_MODE)
 
+    # Flera sökningar: -q kan upprepas, och varje sträng kan bära flera
+    # sökningar åtskilda med | (#38).
+    query_parts = list(args.queries or [])
+    if args.query:
+        query_parts.append(" ".join(args.query))
+    queries = _split_queries(query_parts)
+    multi_query = len(queries) > 1
+    if multi_query and (args.one or args.num is not None):
+        print(_msg("-1/-n kan inte användas med flera sökningar; varje sökning ger sin bästa träff.",
+                   "-1/-n cannot be used with several queries; each query gives its best hit."),
+              file=sys.stderr)
+        sys.exit(2)
+
     # Lintläge: varna för misstänkta namn, skriv inga referenser.
     if args.lint:
         if not bib_data:
@@ -3156,6 +3379,13 @@ def main():
         for line in lines:
             print(line)
         sys.exit(1 if errors else 0)
+
+    # Flera sökningar: en lista med bästa träff per sökning, APA-sorterad (#38).
+    if multi_query:
+        if not bib_data:
+            print(_msg("Ingen data laddad.", "No data loaded."), file=sys.stderr)
+            sys.exit(1)
+        sys.exit(search_multiple(queries, args.format))
 
     # Auto-fallback: utan TTY skulle prompt_toolkit-TUI:n crasha i asyncio.run.
     if not sys.stdout.isatty() and not args.key and not args.one and args.num is None:
@@ -3208,14 +3438,14 @@ def main():
                 print("No data loaded.", file=sys.stderr)
             sys.exit(1)
 
-        if not args.query:
+        if not queries:
             if LANGUAGE == "sv":
                 print("Inga söktermer angivna.", file=sys.stderr)
             else:
                 print("No search terms provided.", file=sys.stderr)
             sys.exit(1)
 
-        output = get_top_search_results(args.query, args.format, limit=num_results)
+        output = get_top_search_results(queries, args.format, limit=num_results)
         if output:
             print(output)
             sys.exit(0)
@@ -3227,9 +3457,8 @@ def main():
             sys.exit(1)
 
     # Interaktivt läge (default)
-    if args.query and bib_data:
-        query = " ".join(args.query)
-        search_entries(query)
+    if queries and bib_data:
+        search_entries(queries[0])
 
     interactive_shell()
 
