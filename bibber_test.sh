@@ -1799,6 +1799,8 @@ cat > "$TMP/prefix.bib" <<'EOF'
 @book{PrefixBrom, author = {Brömssen, Kerstin}, title = {Zqxbrom}, year = {2010}}
 @book{PrefixVon, author = {von Brömssen, Kerstin}, title = {Zqxvon}, year = {2005}}
 @book{PrefixEk, author = {Ek, Erik}, title = {Zqxek}, year = {2000}}
+@book{PrefixBromB, author = {Brömssen, Bo}, title = {Zqxdia1}, year = {2000}}
+@book{PrefixVonA, author = {von Brömssen, Anna}, title = {Zqxdia2}, year = {2000}}
 EOF
 prun() { "$PY" "$BIBBER" -b "$TMP/prefix.bib" "$@" 2>/dev/null; }
 check "prefix: sv, von efter Brömssen" "$(printf 'PrefixBrom\nPrefixVon\nPrefixEk')" \
@@ -1807,6 +1809,10 @@ check "prefix: sv, oberoende av sökordningen" "$(printf 'PrefixBrom\nPrefixVon\
     "$(prun --lang sv --key-only -q zqxek -q zqxvon -q zqxbrom)"
 check "prefix: en, von under v" "$(printf 'PrefixBrom\nPrefixEk\nPrefixVon')" \
     "$(prun --lang en --key-only -q zqxbrom -q zqxvon -q zqxek)"
+# D1: prefixflaggan står före initialerna -- alla Brömssen före alla von Brömssen
+check "prefix: flaggan före initialerna" \
+    "$(printf 'PrefixBromB\nPrefixBrom\nPrefixVonA\nPrefixVon\nPrefixEk')" \
+    "$(prun --lang sv --key-only -q zqxdia1 -q zqxdia2 -q zqxbrom -q zqxvon -q zqxek)"
 
 # --- Kompaktvyn visar nyckeln, och den överlever trunkering (#38)
 out="$("$PY" - "$BIBBER" <<'PY'

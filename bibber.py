@@ -1744,18 +1744,21 @@ def _sort_surname(surname):
 
 
 def _sort_name_element(raw_name):
-    """Ett namns plats i sorteringen: (efternamn, initialer, prefix, suffix).
+    """Ett namns plats i sorteringen: (efternamn, prefix, initialer, suffix).
 
     Efternamnet sorteras med _sort_surname (sv tar bort af/van/von, se
-    SOU1965_36 nedan). Initialerna skiljer personer med samma efternamn:
-    UU2026apa7reflist (Uppsala universitetsbibliotek, "Cite using APA 7:
-    Reference list"): "If there are more than one author with the same
-    surname you sort the reference according to first initial." Prefixet är
-    en brytflagga sist: ett namn med prefix sorteras efter samma namn utan
-    (SOU1965_36: "placerade efter lika namn utan prefix"), men initialerna
-    skiljer olika personer först. Suffixet (Jr., III) står efter initialerna,
-    som i utskriften (Alexander2026apasuffix). Ett klamrat gruppnamn sorteras
-    helt -- kommatecknet i {Skolverket, Sverige} klipps inte.
+    SOU1965_36 nedan). Prefixet är en brytflagga direkt efter efternamnet:
+    SOU1965_36 sorterar på namnet -- "Namn med prefixen af, van, van der,
+    von, von der o. d. är i princip placerade efter lika namn utan prefix",
+    och dess förteckning är en namnlista ("Ahn", "von Ahn") -- så alla
+    Brömssen står före alla von Brömssen, oavsett initialer. Initialerna
+    skiljer sedan personer med samma efternamn: UU2026apa7reflist
+    (Uppsala universitetsbibliotek, "Cite using APA 7: Reference list"):
+    "If there are more than one author with the same surname you sort the
+    reference according to first initial." Suffixet (Jr., III) står efter
+    initialerna, som i utskriften (Alexander2026apasuffix). Ett klamrat
+    gruppnamn sorteras helt -- kommatecknet i {Skolverket, Sverige} klipps
+    inte.
     """
     if _is_literal_name(raw_name):
         return (_sort_text(safe_latex_to_text(raw_name).strip()), 0, "", "")
