@@ -3136,6 +3136,18 @@ def interactive_result_view_compact(results, query_terms):
     app.run()
 
 
+def _filter_results(results, query):
+    """Resultat där nyckeln, författarna, titeln eller året innehåller sökordet."""
+    query = query.lower().strip()
+    return [
+        r for r in results
+        if query in r["key"].lower()
+        or query in r["authors"].lower()
+        or query in r["title"].lower()
+        or query in r["year"].lower()
+    ]
+
+
 def show_filter_dialog(results, text_area, floats_list):
     """
     Visar en modal dialog för att filtrera resultat.
@@ -3153,12 +3165,7 @@ def show_filter_dialog(results, text_area, floats_list):
         query = input_box.text.lower().strip()
         debug_log(f"Filtrering: Sökterm är '{query}'.")
 
-        filtered_results = [
-            r for r in results
-            if query in r["authors"].lower()
-            or query in r["title"].lower()
-            or query in r["year"].lower()
-        ]
+        filtered_results = _filter_results(results, query)
 
         debug_log(f"Filtrering: {len(filtered_results)} resultat matchar.")
 

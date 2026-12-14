@@ -2249,5 +2249,20 @@ fore="$(ls -d "${TMPDIR:-/tmp}"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' '
 efter="$(ls -d "${TMPDIR:-/tmp}"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
 check "mätverktyget: temporärkatalogen städas" "$fore" "$efter"
 
+# --- H7: listvyns filter söker också i nyckelkolumnen
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+rader = [{"key": "Nyckel2024", "authors": "A, B", "title": "Titel", "year": "2024"},
+         {"key": "Annan1999", "authors": "C, D", "title": "Nyckelord i titeln", "year": "1999"}]
+print(len(m._filter_results(rader, "nyckel")))
+print(len(m._filter_results(rader, "c, d")))
+PY
+)"
+check "listvyns filter: nyckelkolumnen" "$(printf '2\n1')" "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
