@@ -6,8 +6,7 @@ Körs från repot med repots venv:
     .venv/bin/python tools/measure_uncertainty.py [fil.bib]
 
 Utan argument används standardbiblioteket (bibber.default_bib_file()). Biblioteket
-läses bara; cache skrivs under ./.grunt-tmp/cache så att inget skrivs utanför
-arbetsytan.
+läses bara; cachen skrivs till en tillfällig katalog (tempfile), aldrig i repot.
 
 Sökningarna byggs i grupper:
 
@@ -36,9 +35,12 @@ författare och år räknas därför som miss respektive fångad även när de �
 import os
 import random
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault("BIBBER_CACHE_DIR", os.path.join(ROOT, ".grunt-tmp", "cache"))
+# Cache i en tillfällig katalog: verktyget ska inte skriva i repot eller i
+# arbetsytans .grunt-tmp, som hör till gruntwork-flödet.
+os.environ.setdefault("BIBBER_CACHE_DIR", tempfile.mkdtemp(prefix="bibber-measure-"))
 sys.path.insert(0, ROOT)
 
 import bibber
