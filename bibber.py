@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 
 import bibtexparser
 from bibtexparser.middlewares.names import parse_single_name_into_parts
@@ -220,7 +221,7 @@ NO_TRANSLATION_KEYS = set()
 COMPACT_MAX_CHARS = 95  # hård max-längd i kompakt vy
 CACHE_KEEP = 5  # antal cachefiler (bib-kombinationer/versioner) som sparas
 CACHE_TMP_MAX_AGE = 600  # sekunder; json.dump av 2,7 MB tog 0,02 s (mätt 2026-11-28), så marginalen är stor
-CACHE_VERSION = "5"  # Bump vid ändringar i cache-format (3: sökindex, 4: crossref-arv, 5: fältnamn med små bokstäver)
+CACHE_VERSION = "6"  # Bump vid ändringar i cache-format (3: sökindex, 4: crossref-arv, 5: fältnamn med små bokstäver, 6: NFC-normaliserat sökindex)
 
 # -------------------------------------------------
 # Argument-parsning
@@ -323,6 +324,11 @@ Interaktiva kommandon:
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("query", nargs="*", help="Söktermer")
+    parser.add_argument("-q", "--query", action="append", dest="queries", metavar="SÖKNING",
+                        help="Sökning i listläge; kan upprepas, och varje värde får bära "
+                             "flera sökningar åtskilda med '|'. Varje sökning ger sin "
+                             "bästa träff, och listan sorteras som en APA-referenslista "
+                             "(gäller även en enda -q)")
     parser.add_argument("-f", "--format", choices=["apa", "bib"], default="apa",
                         help="Outputformat (default: apa)")
     # extend, inte standardvärdet store: annars ersätter varje upprepad -k den
@@ -333,6 +339,10 @@ Interaktiva kommandon:
     parser.add_argument("--keys", metavar="FIL",
                         help="Fil med en citation key per rad (tomma rader och "
                              "#-kommentarer hoppas över); '-' läser stdin")
+    parser.add_argument("--key-only", action="store_true",
+                        help="Skriv citation keys i stället för referenser, en per rad "
+                             "(för -1, -n och flersökning), t.ex. för att pipa vidare "
+                             "till --keys -")
     parser.add_argument("--lang", choices=["sv", "en"],
                         help="Språk för den här körningen (sparas inte; "
                              "interaktiva 'lang' sparar)")
@@ -348,6 +358,11 @@ Interaktiva kommandon:
                         help="Icke-interaktivt: ge första träffen och avsluta (genväg för -n1)")
     parser.add_argument("-n", "--num", type=int, metavar="N",
                         help="Icke-interaktivt: visa N bästa träffar och avsluta")
+    parser.add_argument("-i", "--interactive", action="store_true",
+                        help="Fråga om alla sökningar vid flersökning, även säkra")
+    parser.add_argument("--no-interactive", action="store_true",
+                        help="Hoppa över osäkra sökningar i stället för att fråga "
+                             "(även på en terminal)")
     parser.add_argument("-V", "--version", action=_VersionAction,
                         help="Visa version och avsluta (x.y.z på en release, "
                              "x.y.z+commit annars)")
@@ -526,7 +541,8 @@ def copy_to_clipboard(txt):
 
 def debug_log(message):
       if DEBUG_MODE:
-            print(f"[DEBUG] {message}")
+            # stderr: stdout är datakanalen (--key-only | --keys -)
+            print(f"[DEBUG] {message}", file=sys.stderr)
 
 # -------------------------------------------------
 # 2) Språk
@@ -560,7 +576,8 @@ def _build_search_index(entries):
         t = safe_latex_to_text(e.get("title", ""))
         a = safe_latex_to_text(e.get("author", e.get("editor", "Unknown")))
         j = safe_latex_to_text(e.get("journaltitle", e.get("journal", e.get("booktitle", ""))))
-        combined = f"{t} {a} {j}".lower()
+        # NFC: sökningen normaliseras också, så NFC och NFD ger samma träff.
+        combined = unicodedata.normalize("NFC", f"{t} {a} {j}").lower()
         search_index.append(combined)
     return search_index
 
@@ -607,7 +624,7 @@ def load_bibtex(file_paths, verbose=None):
         except OSError:
             pass
         if DEBUG_MODE:
-            print(f"[DEBUG] Loading from cache: {cfile}")
+            print(f"[DEBUG] Loading from cache: {cfile}", file=sys.stderr)
         bib_data = cached_entries
         # Återställ sökindex från cache
         if cached_index:
@@ -747,6 +764,11 @@ THESIS_TYPE_KEYS = {
 
 def _labels():
     return APA_LABELS.get(LANGUAGE, APA_LABELS["en"])
+
+
+def _msg(sv, en):
+    """Meddelandet på utskriftens språk (--lang)."""
+    return sv if LANGUAGE == "sv" else en
 
 
 def _cap_after_colon(text):
@@ -901,7 +923,7 @@ def _name_list(raw):
     """BibTeX-namnlista → (namn, trunkerad).
 
     Nyckelordet 'and others' sist i listan trunkerar den (biblatex-manualen,
-    Kime2024biblatex320, avsnitt 2.3.3); det är alltså ingen person."""
+    Kime2024biblatex320, avsnitt 2.2.1); det är alltså ingen person."""
     names = _split_names(raw)
     if names and names[-1].strip().casefold() == "others":
         return names[:-1], True
@@ -958,7 +980,7 @@ def _is_suffix_word(text):
 
 def _parse_name(name):
     """Namn → (delar, suffix) enligt BibTeX:s namnregler (Kime2024biblatex320,
-    avsnitt 2.3.3).
+    avsnitt 2.2.1).
 
     Reglerna lägger allt efter första kommat i förnamnsdelen när suffixet
     skrivs sist ('Jane Doe, Jr' → förnamn 'Jr'), så ett avslutande kommalett
@@ -1033,11 +1055,23 @@ def _initials(given):
     return " ".join(i for i in out if i)
 
 
+def _apa_truncate(names):
+    """19 namn, '…' och det sista när listan har fler än 20 (APA 7).
+
+    PurdueOWLndapa7authors ("MORE THAN TWENTY AUTHORS"): 19 namn, en ellips
+    och det sista namnet. 'and others' kan redan ha trunkerat listan i
+    .bib-filen (Kime2024biblatex320, avsnitt 2.2.1). Samma trunkering används
+    av utskriften (_person_list) och av sorteringen, så att två verk med samma
+    utskrivna författarled också har samma sorteringsnamn.
+    """
+    return names[:19] + ["..."] + [names[-1]] if len(names) > 20 else names
+
+
 def _person_list(raw, given_first=False):
     """BibTeX-namnlista → APA-namn. Över 20 namn: 19, '...', sista.
 
     Namnen delas enligt BibTeX:s namnregler (Kime2024biblatex320, avsnitt
-    2.3.3: given name, namnprefix/von, familjenamn och suffix): utan komma
+    2.2.1: given name, namnprefix/von, familjenamn och suffix): utan komma
     är sista ordet efternamnet och ord med liten begynnelsebokstav före det
     ('von', 'van der', 'de') hör till efternamnet; med komma är det
     'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Suffixet ställs
@@ -1071,7 +1105,7 @@ def _person_list(raw, given_first=False):
         else:
             names.append(f"{last}, {suffix}" if suffix else last)
     if len(names) > 20:
-        names = names[:19] + ["..."] + [names[-1]]
+        names = _apa_truncate(names)
     if has_others:
         names.append(_labels()["etal"])
     return names
@@ -1222,7 +1256,7 @@ def generate_apa(entry, key=None, year_suffix=""):
     """
     if DEBUG_MODE:
         for fname, val in entry.items():
-            print(f"[DEBUG] {fname} : {val}")
+            print(f"[DEBUG] {fname} : {val}", file=sys.stderr)
     lab = _labels()
 
     # 1) Författare, eller redaktörer om författare saknas
@@ -1545,30 +1579,23 @@ def _suffix_letters(n):
 
 
 def _suffix_group_key(entry):
-    """Grupp för årssuffix: (författarlista, redaktörsflagga, år), eller None.
+    """Grupp för årssuffix: (författaridentitet, år), eller None.
 
-    Gruppnyckeln är författarledet som det skrivs ut (_author_lead), inte
-    BibTeX-strängen: klammer, LaTeX-escapes och blanksteg som inte syns i
-    utskriften ska inte skilja två verk åt.
+    Identiteten är den gemensamma (_author_identity): samma post räknas som
+    "samma författare" i sorteringen och i suffixen, så en post från en annan
+    grupp kan aldrig hamna mellan 2020a och 2020b.
     Verk av samma författare, eller samma grupp av författare i samma
     ordning, med samma år får suffix (PurdueOWLndapa7authors s. 5, "Two or
     more works by the same author in the same year"; LUB2026apa7anotherlanguage
-    visar Ljungberg (2002a) och (2002b)). Verk utan författare och
-    redaktör, och verk utan år (n.d.), grupperas inte: för n.d.-a står
-    ingen regel i de APA-guider biblioteket har. I ett kapitel är `editor`
-    bokens redaktör och räknas inte som upphovsman, som i generate_apa.
+    visar Ljungberg (2002a) och (2002b)). Verk utan upphovsman, och verk utan
+    år (n.d.), grupperas inte: för n.d.-a står ingen regel i de APA-guider
+    biblioteket har.
     """
-    is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
-    raw_author = entry.get("author", "")
-    if not is_chapter and not raw_author:
-        raw_author = entry.get("editor", "")
-        is_editor = bool(raw_author)
-    else:
-        is_editor = False
-    yr = entry.get("year", "") or entry.get("date", "")[:4]
-    if not raw_author.strip() or not yr.strip():
+    identity = _author_identity(entry)
+    yr = _entry_year(entry).strip()
+    if identity is None or not yr:
         return None
-    return (_author_lead(raw_author), is_editor, yr.strip())
+    return (identity, yr)
 
 
 # BibTeX-månader: siffra, tremånadersmakro (jan, feb, mar, …) eller fullt
@@ -1620,6 +1647,17 @@ def _suffix_title_key(title):
     return re.sub(r"^(?:an|a|the)\s+", "", key, count=1)
 
 
+def _title_sort_key(title):
+    """Titelns sorteringsform: inledande a/an/the bort (McAdoo2022apaalphabetize)
+    och språkkollation (_sort_text).
+
+    Ett ställe för alla titeljämförelser: referenslistans ordning,
+    årssuffixens bokstäver (också i -k-listor) och titeln på
+    författarplatsen för verk utan upphovsman.
+    """
+    return _sort_text(_suffix_title_key(title))
+
+
 def _suffix_sort_key(entry):
     """Ordning inom en grupp: mer specifikt datum, sedan titel.
 
@@ -1646,7 +1684,7 @@ def _suffix_sort_key(entry):
                 specific = f"{year}-{month:02d}"
     title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
     title = safe_latex_to_text(title).replace("{", "").replace("}", "")
-    return (bool(specific), specific, _suffix_title_key(title))
+    return (bool(specific), specific, _title_sort_key(title))
 
 
 def year_suffixes(found):
@@ -1678,6 +1716,185 @@ def year_suffixes(found):
     return result
 
 
+# Svensk kollation efter CLDR2026collationsv
+# (https://www.unicode.org/cldr/charts/latest/collation/sv.html):
+# å ä æ ę ö ø ő œ ô står efter z, i den ordningen, och ü och ű hör till
+# y-gruppen, đ och ð till d, þ till t. Diagrammet visar inte styrkeskillnader,
+# så bara ordningen avbildas. ł nämns inte i diagrammet och behandlas som i en
+# (ovikt). Märket \u007f sorterar efter alla vanliga tecken, så "märke +
+# siffra" ger sidans ordning utan att krocka med någon bokstav.
+_SV_AFTER_Z = {"å": 0, "ä": 1, "æ": 2, "ę": 3, "ö": 4, "ø": 5, "ő": 6, "œ": 7, "ô": 8}
+_SV_TO_BASE = {"ü": "y", "ű": "y", "đ": "d", "ð": "d", "þ": "t"}
+_SV_MARK = "\u007f"
+
+# UTS2026uca: æ sorteras som ae ("the basis for establishing a primary
+# equivalence between "æ" and the sequence "ae"", avsnitt 3.3.2), œ som oe
+# (tabell 4, expansions: "OE < Œ < OF") och ø som ett accentuerat o ("in the
+# majority of Latin languages, ø sorts as an accented variant of o", avsnitt 1).
+# ł, đ och þ lämnas ovikta: UTS #10 nämner dem inte, och NFKD delar dem inte.
+_EN_FOLD = {"ø": "o", "æ": "ae", "œ": "oe"}
+
+
+def _sort_text(text):
+    """Sorteringstext enligt --lang.
+
+    en: diakriterna viks bort (UTS2026uca, UTS #10 avsnitt 1.1: accenter
+    ignoreras när basbokstäverna skiljer sig), och æ/œ/ø skrivs som ae/oe/o.
+    sv: å ä æ ö ø œ efter z i den ordningen och ü som y, resten som en
+    (CLDR2026collationsv, se _SV_AFTER_Z).
+
+    Texten normaliseras till NFC först: "Å" (NFC) och "A" + ring (NFD) är
+    samma tecken, och utan normaliseringen träffar bara den sammansatta formen
+    _SV_AFTER_Z (Unicode kanoniskt ekvivalenta sekvenser).
+    """
+    text = unicodedata.normalize("NFC", text.casefold())
+    if LANGUAGE == "sv":
+        text = "".join(_SV_TO_BASE.get(c, c) for c in text)
+        text = "".join(_SV_MARK + str(_SV_AFTER_Z[c]) if c in _SV_AFTER_Z else c
+                       for c in text)
+    else:
+        text = "".join(_EN_FOLD.get(c, c) for c in text)
+    return _without_diacritics(text)
+
+
+# SOU1965_36, förordet (lagen.nu, Sida 7): namn med prefixen af, van, van der,
+# von, von der o.d. placeras efter lika namn utan prefix, medan de, d', de la,
+# der o.d. räknas med i sorteringen. Bara svensk sortering; engelsk sortering
+# behåller prefixet: biblatex-apa sätter useprefix=true (Kime2023biblatexapa917,
+# apa.bbx rad 369), och biblatex-manualen beskriver påslaget useprefix:
+# "Ludwig van Beethoven would be cited as "van Beethoven" and alphabetized as
+# "Van Beethoven, Ludwig"" (Kime2024biblatex320, alternativet useprefix).
+_SV_PREFIX_IGNORED = ("af", "van", "von")
+# Artiklar som hör till prefixet: "van der Berg", "van den Akker", "ter Horst".
+_SV_PREFIX_ARTICLES = ("der", "den", "de", "dem", "des", "het", "ter", "ten", "zu")
+
+
+def _sort_surname(surname):
+    """Efternamnet som det sorteras: sv tar bort af/van/von (+ artikel), en inte."""
+    if LANGUAGE != "sv":
+        return surname
+    words = surname.split()
+    if words and words[0].casefold() in _SV_PREFIX_IGNORED:
+        words = words[1:]
+        if words and words[0].casefold() in _SV_PREFIX_ARTICLES:
+            words = words[1:]
+    return " ".join(words)
+
+
+def _sort_name_element(raw_name):
+    """Ett namns plats i sorteringen: (efternamn, prefix, initialer, suffix).
+
+    Efternamnet sorteras med _sort_surname (sv tar bort af/van/von, se
+    SOU1965_36 nedan). Prefixet är en brytflagga direkt efter efternamnet:
+    SOU1965_36 sorterar på namnet -- "Namn med prefixen af, van, van der,
+    von, von der o. d. är i princip placerade efter lika namn utan prefix",
+    och dess förteckning är en namnlista ("Ahn", "von Ahn") -- så alla
+    Brömssen står före alla von Brömssen, oavsett initialer. Initialerna
+    skiljer sedan personer med samma efternamn: UU2026apa7reflist
+    (Uppsala universitetsbibliotek, "Cite using APA 7: Reference list"):
+    "If there are more than one author with the same surname you sort the
+    reference according to first initial." Suffixet (Jr., III) står efter
+    initialerna, som i utskriften (Alexander2026apasuffix). Ett klamrat
+    gruppnamn sorteras helt -- kommatecknet i {Skolverket, Sverige} klipps
+    inte.
+    """
+    if _is_literal_name(raw_name):
+        # Ett gruppnamn sorteras som en titel: McAdoo2022apaalphabetize gäller
+        # också författarnamn ("The Smithsonian" alfabetiseras under S).
+        return (_title_sort_key(safe_latex_to_text(raw_name).strip()), 0, "", "")
+    parts, jr = _parse_name(raw_name)
+    surname = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+    stripped = _sort_surname(surname)
+    jr_text = _format_suffix(jr)
+    if jr_text is None:
+        jr_text = " ".join(safe_latex_to_text(p).strip() for p in jr)
+    return (_sort_text(stripped), 1 if stripped != surname else 0,
+            _sort_text(_initials(parts.first)), _sort_text(jr_text))
+
+
+def _author_element(entry):
+    """(rått namn, redaktörsflagga) för en post.
+
+    Författaren; annars redaktören, utom i ett kapitel där `editor` är
+    bokens redaktör och inte upphovsman (som i generate_apa).
+    """
+    is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
+    raw = entry.get("author", "")
+    if not is_chapter and not raw.strip():
+        raw = entry.get("editor", "")
+        return raw, bool(raw.strip())
+    return raw, False
+
+
+def _author_identity(entry):
+    """Författaridentiteten som sortering och årssuffix delar, eller None.
+
+    (utskrivet författarled, redaktörsflagga): exakt det som skiljer två
+    suffixgrupper åt. Sorteringens första led är identitetens sorteringsform,
+    med identitetstexten som sista brytning, så två identiteter som viks ihop
+    i sorteringen ('Smíth'/'Smith') aldrig kan blandas. None när posten
+    saknar upphovsman (titeln står då på författarplatsen).
+    """
+    raw, is_editor = _author_element(entry)
+    if not raw.strip():
+        return None
+    # NFC: identiteten jämförs för likhet, och kanoniskt ekvivalenta led ska
+    # ge samma grupp (och samma sortering).
+    return (unicodedata.normalize("NFC", _author_lead(raw)), is_editor)
+
+
+def _author_sort_key(entry):
+    """Sorteringsformen av författaridentiteten (#38).
+
+    (namn, has_others, redaktör, identitetstext):
+      * namn: en tuple per författare, se _sort_name_element,
+      * has_others: 1 för 'and others', så att en ensam författare kommer
+        före samma förstaförfattare med medförfattare (PurdueOWLndapa7authors:
+        "When an author appears both as a sole author and ... as the first
+        author of a group, list the one-author entries first"),
+      * redaktör: 0/1, skiljer annars identiska författarled,
+      * identitetstext: det utskrivna ledet vikt, som sista brytning.
+    Utan författare och redaktör står titeln på författarplatsen
+    (PurdueOWLndapa7authors), utan inledande a/an/the
+    (McAdoo2022apaalphabetize).
+    """
+    raw, is_editor = _author_element(entry)
+    if not raw.strip():
+        title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+        title = safe_latex_to_text(title).replace("{", "").replace("}", "")
+        key = _title_sort_key(title)
+        return (((key, 0, "", ""),), 0, 0, key, title)
+    raw_names, has_others = _name_list(raw)
+    # Samma trunkering som _person_list skriver ut (19, '…', sista): annars
+    # kunde två verk med samma led få olika namnnycklar och splittras.
+    raw_names = [name for name in _apa_truncate(raw_names) if name != "..."]
+    lead = unicodedata.normalize("NFC", _author_lead(raw))
+    return (tuple(_sort_name_element(name) for name in raw_names),
+            1 if has_others else 0, 1 if is_editor else 0,
+            _sort_text(lead), lead)
+
+
+def _reference_sort_key(entry):
+    """Nyckel för APA 7-ordning av en referenslista (#38).
+
+    (namn, has_others, år, redaktörsflagga, identitetstext vikt, identitetstext,
+    titelns ordning). Året står före identitetens brytningar därför att samma
+    författares verk ordnas efter år, äldst först, också när ett av dem är
+    redigerat (PurdueOWLndapa7authors: "list the entries by the year (earliest
+    comes first)", med Agnew, C. R. (Ed.) som exempel bland ensamförfattarens
+    verk). Redaktörsflaggan bryter först inom samma år; det har ingen egen
+    källa, men utan den skulle ett redigerat verk kunna hamna mellan 2020a och
+    2020b, och suffixbokstäverna ska följa listans ordning
+    (PurdueOWLndapa7authors, UU2026apa7reflist). Suffixgrupperna delar alltid
+    år, så a/b-paren hålls ihop. Titelns ordning är _suffix_sort_key, samma som
+    årssuffixen använder.
+    """
+    names, has_others, is_editor, folded_lead, lead = _author_sort_key(entry)
+    year = _entry_year(entry).strip()
+    return (names, has_others, year, is_editor, folded_lead, lead,
+            _suffix_sort_key(entry))
+
+
 def get_reference_by_key(citation_key, output_format="apa"):
     """
     Hämtar referens baserat på citation key.
@@ -1694,6 +1911,38 @@ def get_reference_by_key(citation_key, output_format="apa"):
         return None
     key, entry = hit
     return get_output(key, entry, output_format)
+
+
+def _query_terms(query_parts):
+    """Delar varje sökning på blanksteg till enskilda söktermer, gemener.
+
+    En citerad sökning ("brömssen 2007 reflections") kommer in som ETT
+    argument; utan delningen blev den en enda term och träffarna
+    orelaterade (#38). Samma regel som den interaktiva shellen, som redan
+    delar på blanksteg, så citerad och oseparerad form ger samma resultat.
+    Termerna normaliseras till NFC, så att en sökning skriven i NFD matchar
+    sökindexet (som också är NFC).
+    """
+    return [term
+            for part in query_parts
+            for term in unicodedata.normalize("NFC", part).lower().split()]
+
+
+def _split_queries(query_parts):
+    """Delar söksträngar på '|' till enskilda sökningar (#38).
+
+    Varje -q-värde och de positionella argumenten (sammanfogade) delas,
+    så "a | b", ["a", "|", "b"] och -q "a" -q "b" ger samma två sökningar.
+    Tomma delar ("a |", "a || b") hoppas över. '|' är alltid separator och
+    går inte att söka efter literalt.
+    """
+    queries = []
+    for part in query_parts:
+        for piece in part.split("|"):
+            piece = piece.strip()
+            if piece:
+                queries.append(piece)
+    return queries
 
 
 def get_first_search_result(query_terms, output_format="apa"):
@@ -1716,15 +1965,7 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
     Returns:
         Formaterad referens(er) eller None om inga träffar
     """
-    if not bib_data:
-        return None
-
-    if not query_terms:
-        return None
-
-    qterms = [x.lower() for x in query_terms]
-    scored = _search_and_score_entries(qterms, limit=limit)
-
+    scored = _top_matches(query_terms, limit)
     if not scored:
         return None
 
@@ -1736,6 +1977,91 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
         lines.append(get_output(key, entry, output_format))
 
     return "\n".join(lines)
+
+
+def get_top_search_keys(query_terms, limit=1):
+    """Citekeys för de N bästa träffarna (#38), i träffordning."""
+    scored = _top_matches(query_terms, limit)
+    keys = list(bib_data.keys())
+    return [keys[item["idx"]] for item in scored]
+
+
+def _top_matches(query_terms, limit):
+    """De N bästa träffarna som _format_scored_entries-dictar, eller []."""
+    if not bib_data:
+        return []
+    qterms = _query_terms(query_terms)
+    if not qterms:
+        return []
+    return _search_and_score_entries(qterms, limit=limit)
+
+
+def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False,
+                    ask=None, key_only=False):
+    """Bygger en APA-sorterad referenslista ur flera sökningar (#38).
+
+    Varje sökning väljer sin bästa träff. En osäker sökning (se _uncertain)
+    avgörs interaktivt om can_ask är sant, annars hoppas den över med en
+    varning på stderr. Två sökningar som pekar på samma post skrivs en gång.
+    Listan sorteras som en APA 7-referenslista (se _reference_sort_key) och
+    får årssuffix som -k. Med key_only skrivs bara nycklarna, en per rad i
+    samma ordning, så att utdata kan läsas tillbaka med --keys -.
+
+    Args:
+        queries: lista av sökningar (strängar, redan delade på '|')
+        output_format: 'apa' eller 'bib'
+        can_ask: interaktion är möjlig (TTY och inte --no-interactive)
+        ask_all: fråga om alla sökningar, även de säkra (-i)
+        ask: väljarens inläsare (se pick_candidate); None = terminalen
+        key_only: skriv nycklar i stället för referenser
+
+    Returns:
+        Exitkoden: 0 om listan är komplett, 1 om någon sökning hoppades över.
+    """
+    found = []
+    seen = set()
+    skipped = 0
+    total = len(queries)
+    for number, query in enumerate(queries, 1):
+        qterms = _query_terms([query])
+        scored = _score_entries(qterms)
+        if not scored:
+            print(_msg(f"Inga träffar för: {query}", f"No hits for: {query}"),
+                  file=sys.stderr)
+            skipped += 1
+            continue
+        candidates = _format_scored_entries(scored, limit=5)
+        chosen = None
+        if (ask_all and can_ask) or _uncertain(qterms, scored):
+            if can_ask:
+                chosen = pick_candidate(query, candidates, ask=ask,
+                                        number=number, total=total)
+            if chosen is None:
+                cand_keys = ", ".join(c["key"] for c in candidates)
+                print(_msg(f"Osäker sökning hoppades över: {query} (kandidater: {cand_keys})",
+                           f"Uncertain query skipped: {query} (candidates: {cand_keys})"),
+                      file=sys.stderr)
+                skipped += 1
+                continue
+        else:
+            chosen = candidates[0]
+        key = chosen["key"]
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append((key, bib_data[key]))
+
+    found.sort(key=lambda ke: _reference_sort_key(ke[1]))
+    if key_only:
+        if found:
+            print("\n".join(key for key, _entry in found))
+        return 1 if skipped else 0
+    suffixes = year_suffixes(found) if output_format != "bib" else {}
+    outputs = [get_output(key, entry, output_format, suffixes.get(key, ""))
+               for key, entry in found]
+    if outputs:
+        print("\n\n".join(outputs))
+    return 1 if skipped else 0
 
 
 # -------------------------------------------------
@@ -1786,7 +2112,7 @@ def search_entries(query):
         print("Ingen fil är laddad.")
         return
 
-    qterms = [x.lower() for x in query.split() if x.lower() != "--debug"]
+    qterms = [t for t in _query_terms([query]) if t != "--debug"]
 
     # Steg 1: Poängsätt alla (snabbt, ingen formatering)
     scored_raw = _score_entries(qterms)
@@ -1827,7 +2153,7 @@ def search_entries(query):
 # -------------------------------------------------
 def parse_authors_for_compact(entry,semicolon=True):
     """Kortform för listvyn: 'Efternamn I', med samma BibTeX-namntolkning
-    som _person_list (Kime2024biblatex320, avsnitt 2.3.3); 'and others' blir et al."""
+    som _person_list (Kime2024biblatex320, avsnitt 2.2.1); 'and others' blir et al."""
     raw= entry.get("author","") or entry.get("editor","")
     raw_names, has_others= _name_list(raw)
     out=[]
@@ -1893,6 +2219,18 @@ def _try_int_year(s):
         return -999999
 
 
+def _entry_year(entry):
+    """Året som sökning och rendering använder: year, annars date[:4].
+
+    Poster med bara date (86 i kallor.bib) hade aldrig ett år som matchade en
+    sifferterm, fast renderingen skriver ut året ur date (parse_year_4chars).
+    """
+    year = (entry.get("year", "") or "").strip()
+    if year:
+        return year
+    return (entry.get("date", "") or "").strip()[:4]
+
+
 def _score_entries(qterms):
     """
     Poängsätter entries utan formatering (snabbt).
@@ -1911,7 +2249,7 @@ def _score_entries(qterms):
         fuzzies = []
         for term in qterms:
             if term.isdigit():
-                y = arr[idx].get("year", "")
+                y = _entry_year(arr[idx])
                 if term == y:
                     ex += 1
                 else:
@@ -1929,8 +2267,58 @@ def _score_entries(qterms):
         scored.append((idx, total))
 
     # Sortera på poäng + år
-    scored.sort(key=lambda x: (x[1], _try_int_year(arr[x[0]].get("year", ""))), reverse=True)
+    scored.sort(key=lambda x: (x[1], _try_int_year(_entry_year(arr[x[0]]))), reverse=True)
     return scored
+
+
+def _without_diacritics(text):
+    """Gemener utan diakriter: 'Jönsson' -> 'jonsson'.
+
+    UTS2026uca (UTS #10, avsnitt 1.1): basbokstäverna är det viktigaste, och
+    accentskillnader ignoreras när basbokstäverna skiljer sig.
+    """
+    text = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _exact_terms(idx, qterms):
+    """Antal termer som matchar posten exakt, som _score_entries räknar det.
+
+    Siffra jämförs med year-fältet, andra termer med sökindexets text
+    (titel + författare + tidskrift). Diakriter viks bort: sökningen matchar
+    redan 'Jönsson' fuzzy för 'jonsson', och regeln ska inte flagga en
+    korrekt träff för det.
+    """
+    _prepare_processed_entries()
+    entry = list(bib_data.values())[idx]
+    combined = _without_diacritics(processed_entries_cache[idx][1])
+    n = 0
+    for term in qterms:
+        if term.isdigit():
+            if term == _entry_year(entry):
+                n += 1
+        elif _without_diacritics(term) in combined:
+            n += 1
+    return n
+
+
+def _uncertain(qterms, scored):
+    """Sant när det bästa valet är osäkert (#38).
+
+    Osäkert när toppen inte matchar alla termer exakt, eller när tvåan har
+    samma poäng som toppen: då avgör tiebreak (år), inte poängen. Mätt mot
+    kallor.bib med tools/measure_uncertainty.py (hela biblioteket, hundratals
+    sökningar): regeln fångade alla felaktiga toppar med 0 falska larm och 0
+    missar. En marginalregel (< 10 poäng eller >= 90 % av toppen) gav samma
+    fångster men flera falska larm.
+
+    Utan träffar finns inget val: då är svaret osäkert (True), aldrig en krasch.
+    """
+    if not scored:
+        return True
+    top_idx, top_score = scored[0]
+    second = scored[1][1] if len(scored) > 1 else 0.0
+    return _exact_terms(top_idx, qterms) < len(qterms) or second >= top_score - 1e-9
 
 
 def _format_scored_entries(scored, limit=None):
@@ -1946,12 +2334,14 @@ def _format_scored_entries(scored, limit=None):
         scored = scored[:limit]
 
     out = []
+    keys = list(bib_data.keys())
     for idx, total in scored:
         authors_s = parse_authors_for_compact(arr[idx], semicolon=True)
         y_s = parse_year_4chars(arr[idx])
         ti = safe_latex_to_text(arr[idx].get("title", "Untitled")).strip()
         out.append({
             "idx": idx,
+            "key": keys[idx],
             "score": total,
             "authors": authors_s,
             "year": y_s,
@@ -1979,7 +2369,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     orig_len= len(line)
     if orig_len<= max_len:
         if DEBUG_MODE:
-            print(f"Debug: no trunk needed => raw_line_len={orig_len} <= {max_len}")
+            print(f"Debug: no trunk needed => raw_line_len={orig_len} <= {max_len}", file=sys.stderr)
         return line
 
     # Låt oss välja t.ex. keep_start=40, keep_end=40, men om max_len=95 => 40+40=80 => 
@@ -1989,7 +2379,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     keep_end=   min(40, max_len//2)
 
     if DEBUG_MODE:
-        print(f"Debug: truncate_in_middle_bigstring => orig_len={orig_len}, max_len={max_len}, keep_start={keep_start}, keep_end={keep_end}")
+        print(f"Debug: truncate_in_middle_bigstring => orig_len={orig_len}, max_len={max_len}, keep_start={keep_start}, keep_end={keep_end}", file=sys.stderr)
 
     # leta söktermer
     positions=[]
@@ -2010,13 +2400,13 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
             # klipp i slutet
             truncated= line[:max_len]
             if DEBUG_MODE:
-                print(f"Debug: no search terms => direct cut => len={len(truncated)}")
+                print(f"Debug: no search terms => direct cut => len={len(truncated)}", file=sys.stderr)
             return truncated
         trunked= line[:keep_start] + "..." + line[-keep_end:]
         if len(trunked)> max_len:
             trunked= trunked[:max_len]
         if DEBUG_MODE:
-            print(f"Debug: trunked-len={len(trunked)}")
+            print(f"Debug: trunked-len={len(trunked)}", file=sys.stderr)
         return trunked
 
     # vi har söktermer => bevara mitten
@@ -2030,7 +2420,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     combined= left_part+ middle+ right_part
     if len(combined)<= max_len:
         if DEBUG_MODE:
-            print(f"Debug: combined-len={len(combined)} => no further trunk.")
+            print(f"Debug: combined-len={len(combined)} => no further trunk.", file=sys.stderr)
         return combined
 
     # sätt in "..."
@@ -2038,7 +2428,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     candidate= left_part+ SEP+ middle+ SEP+ right_part
     cand_len= len(candidate)
     if DEBUG_MODE:
-        print(f"Debug: candidate-len={cand_len} vs max={max_len}")
+        print(f"Debug: candidate-len={cand_len} vs max={max_len}", file=sys.stderr)
     if cand_len<= max_len:
         return candidate
 
@@ -2056,7 +2446,7 @@ def truncate_in_middle_bigstring(line, qterms, max_len):
     if len(final)> max_len:
         final= final[:max_len]
     if DEBUG_MODE:
-        print(f"Debug: final-len={len(final)}. over={over}")
+        print(f"Debug: final-len={len(final)}. over={over}", file=sys.stderr)
     return final
 
 
@@ -2073,7 +2463,7 @@ def trunk_in_middle(text, query_terms, max_len, keep_start=7, keep_end=7):
     txt = text.strip()
     if len(txt) <= max_len:
         if DEBUG_MODE:
-            print(f"Debug: trunk_in_middle => no trunk, len={len(txt)} <= {max_len}")
+            print(f"Debug: trunk_in_middle => no trunk, len={len(txt)} <= {max_len}", file=sys.stderr)
         return txt
 
     # Hitta positioner för söktermer
@@ -2091,7 +2481,7 @@ def trunk_in_middle(text, query_terms, max_len, keep_start=7, keep_end=7):
             start_i = endp
 
     if DEBUG_MODE:
-        print(f"Debug: trunk_in_middle => len={len(txt)}, max_len={max_len}, #positions={len(positions)}")
+        print(f"Debug: trunk_in_middle => len={len(txt)}, max_len={max_len}, #positions={len(positions)}", file=sys.stderr)
 
     if not positions:
         # Ingen sökterm => enkel klipp
@@ -2136,21 +2526,23 @@ def trunk_in_middle(text, query_terms, max_len, keep_start=7, keep_end=7):
 
 
 
-def build_compact_line(index, score, authors, year, title, query_terms, max_len=95):
+def build_compact_line(index, score, key, authors, year, title, query_terms, max_len=95):
     """
-    Bygger en rad: "[i] score% | authors | year | title".
+    Bygger en rad: "[i] score% | key | authors | year | title".
     Returnerar strängen om len <= max_len, annars anropar 'truncate_line_exact(...)'
     för att få EXAKT max_len tecken och bevara kolumner + söktermer i möjligaste mån.
     """
     prefix = f"[{index}] {score:.1f}%"
-    raw_line = f"{prefix} | {authors} | {year} | {title}"
+    raw_line = f"{prefix} | {key} | {authors} | {year} | {title}"
 
     if len(raw_line) <= max_len:
         # Ingen trunkering behövs
         return raw_line
 
-    # Annars => trunkera i ETT pass => EXACT 'max_len'
-    final_line = truncate_line_exact(raw_line, query_terms, max_len)
+    # Annars => trunkera i ETT pass => EXACT 'max_len'. keep_start täcker
+    # hela nyckeln, så att den aldrig klipps mitt i.
+    keep_start = len(prefix) + 3 + len(key) + 3
+    final_line = truncate_line_exact(raw_line, query_terms, max_len, keep_start=keep_start)
     return final_line
 
 
@@ -2242,7 +2634,7 @@ def truncate_line_exact(line, query_terms, max_len=95, keep_start=10, keep_end=1
     keep_len = sum(e0 - s0 for (s0, e0) in merged)
 
     if DEBUG_MODE:
-        print(f"Debug: truncate_line_exact => raw_len={n}, max_len={max_len}, keepLen={keep_len}, segments={merged}")
+        print(f"Debug: truncate_line_exact => raw_len={n}, max_len={max_len}, keepLen={keep_len}, segments={merged}", file=sys.stderr)
 
     # 4) Om keepLen >= max_len => klipp i slutet => line[:max_len]
     if keep_len >= max_len:
@@ -2314,7 +2706,7 @@ def search_entries_compact(query, max_results=10):
     if not bib_data:
         print("Ingen fil är laddad.")
         return
-    qterms = [x.lower() for x in query.split() if x.lower() != "--debug"]
+    qterms = [t for t in _query_terms([query]) if t != "--debug"]
 
     scored = _search_and_score_entries(qterms, limit=max_results)
     last_shown_results = scored
@@ -2330,6 +2722,7 @@ def search_entries_compact(query, max_results=10):
         line= build_compact_line(
             index= i+1,
             score= s["score"],
+            key= s["key"],
             authors= s["authors"],
             year= s["year"],
             title= s["title"],
@@ -2341,6 +2734,54 @@ def search_entries_compact(query, max_results=10):
 # -------------------------------------------------
 # 8) Interaktiv
 # -------------------------------------------------
+def pick_candidate(query, candidates, ask=None, number=None, total=None):
+    """Låter användaren välja bland kandidaterna till en osäker sökning (#38).
+
+    Sökningen och kandidaterna skrivs till stderr (stdout är listan) som
+    kompakta rader med nyckel, och svaret läses med ask, en funktion utan
+    argument som returnerar en sträng. Default är input(), alltså
+    terminalen; ett test skickar in en egen funktion och behöver ingen TTY.
+    Tom rad eller 's' hoppar över, liksom EOF och Ctrl-C; ett nummer utanför
+    listan frågar om.
+
+    Args:
+        query: sökningen som är osäker
+        candidates: lista ur _format_scored_entries (med 'key' och 'idx')
+        ask: inläsaren; None = input
+        number, total: sökningens plats i raden av sökningar, för rubriken
+
+    Returns:
+        Den valda kandidaten, eller None för att hoppa över sökningen.
+    """
+    if ask is None:
+        ask = input
+    if number is not None and total is not None:
+        head = _msg(f"Osäker sökning {number} av {total}: {query}",
+                    f"Uncertain query {number} of {total}: {query}")
+    else:
+        head = _msg(f"Osäker sökning: {query}", f"Uncertain query: {query}")
+    print(head, file=sys.stderr)
+    for i, cand in enumerate(candidates, 1):
+        print(build_compact_line(index=i, score=cand["score"], key=cand["key"],
+                                 authors=cand["authors"], year=cand["year"],
+                                 title=cand["title"], query_terms=[],
+                                 max_len=COMPACT_MAX_CHARS), file=sys.stderr)
+    prompt = _msg(f"Välj 1-{len(candidates)}, s för att hoppa över > ",
+                  f"Choose 1-{len(candidates)}, s to skip > ")
+    while True:
+        print(prompt, end="", file=sys.stderr)
+        try:
+            answer = ask().strip().casefold()
+        except EOFError:
+            # Ctrl-C bryter hela körningen (exit 130 i main), bara EOF hoppar över.
+            print(file=sys.stderr)
+            return None
+        if answer in ("", "s"):
+            return None
+        if answer.isdigit() and 1 <= int(answer) <= len(candidates):
+            return candidates[int(answer) - 1]
+
+
 def build_compact_tokens(results, query_terms, selected_index):
     """
     Returnerar en lista av (style_str, text)-tupler.
@@ -2354,6 +2795,7 @@ def build_compact_tokens(results, query_terms, selected_index):
         line = build_compact_line(
             index = i+1,
             score = r["score"],
+            key = r["key"],
             authors = r["authors"],
             year = r["year"],
             title = r["title"],
@@ -2554,6 +2996,7 @@ def update_text_area_with_results(new_results):
         line = build_compact_line(
             index=r.get("idx", 9999),  # Ni kan välja hur ni vill hantera index
             score=r["score"],
+            key=r["key"],
             authors=r["authors"],
             year=r["year"],
             title=r["title"],
@@ -2693,6 +3136,18 @@ def interactive_result_view_compact(results, query_terms):
     app.run()
 
 
+def _filter_results(results, query):
+    """Resultat där nyckeln, författarna, titeln eller året innehåller sökordet."""
+    query = query.lower().strip()
+    return [
+        r for r in results
+        if query in r["key"].lower()
+        or query in r["authors"].lower()
+        or query in r["title"].lower()
+        or query in r["year"].lower()
+    ]
+
+
 def show_filter_dialog(results, text_area, floats_list):
     """
     Visar en modal dialog för att filtrera resultat.
@@ -2710,12 +3165,7 @@ def show_filter_dialog(results, text_area, floats_list):
         query = input_box.text.lower().strip()
         debug_log(f"Filtrering: Sökterm är '{query}'.")
 
-        filtered_results = [
-            r for r in results
-            if query in r["authors"].lower()
-            or query in r["title"].lower()
-            or query in r["year"].lower()
-        ]
+        filtered_results = _filter_results(results, query)
 
         debug_log(f"Filtrering: {len(filtered_results)} resultat matchar.")
 
@@ -2842,7 +3292,7 @@ def show_popup(title_text, body_text):
 # -------------------------------------------------
 # Reglerna nedan pekar ut namn som sannolikt är fel skrivna; de ändrar inget.
 # Källor: BibTeX:s namnregler och klamrade gruppnamn (Kime2024biblatex320,
-# avsnitt 2.3.3), gruppförfattare (APA2025elementslist) och suffix
+# avsnitt 2.2.1), gruppförfattare (APA2025elementslist) och suffix
 # (Alexander2026apasuffix). Organisationslistan är bibbers egen heuristik, inte
 # en del av någon standard: den är en sluten lista och matchas
 # skiftlägeskänsligt, så att 'HE' träffas men inte personnamnet 'He'.
@@ -2943,7 +3393,7 @@ def _weak_org_signal(name, weak, given, segs):
 
     Egen heuristik: ett starkt ord till, ett bindeord (of/for/and/&), en versal
     akronym på minst två bokstäver (utom HE), eller minst tre ord utan initial.
-    'HE' räknas bara i namn utan komma (Kime2024biblatex320, avsnitt 2.3.3:
+    'HE' räknas bara i namn utan komma (Kime2024biblatex320, avsnitt 2.2.1:
     kommaformen är 'Efternamn, Förnamn')."""
     toks = _lint_tokens(name)
     if any(t in _ORG_STRONG for t in toks):
@@ -3058,6 +3508,16 @@ def main():
         # .bib-fil (bibber -k KEY fil.bib); lägg den tillbaka bland query.
         if k.lower().endswith(".bib") and os.path.isfile(os.path.expanduser(k)):
             args.query.append(os.path.expanduser(k))
+        elif re.search(r"[\s|]", k):
+            # En citekey har aldrig blanksteg eller '|': värdet är en sökning
+            # som -k (nargs="+") svalde.
+            print(_msg(
+                f"-k-värdet '{k}' ser ut som en sökning; en citekey har inga "
+                "blanksteg eller '|'. Skriv sökningen före -k, eller använd -q.",
+                f"The -k value '{k}' looks like a query; a citekey has no "
+                "whitespace or '|'. Put the query before -k, or use -q."),
+                file=sys.stderr)
+            sys.exit(2)
         else:
             keys.append(k)
     if args.keys:
@@ -3084,6 +3544,14 @@ def main():
                 print("The key file contained no keys.", file=sys.stderr)
             sys.exit(1)
     args.key = keys or None
+    if args.key_only and args.key:
+        print(_msg("--key-only kan inte kombineras med -k.",
+                   "--key-only cannot be combined with -k."), file=sys.stderr)
+        sys.exit(2)
+    if args.key_only and args.format == "bib":
+        print(_msg("--key-only kan inte kombineras med -f bib.",
+                   "--key-only cannot be combined with -f bib."), file=sys.stderr)
+        sys.exit(2)
 
     # Översatta titlar: --no-translation stänger av alla, --no-translation-for en post.
     NO_TRANSLATION_ALL = args.no_translation
@@ -3131,6 +3599,42 @@ def main():
     if bib_file:
         load_bibtex(bib_file, verbose=VERBOSE_MODE)
 
+    # Flera sökningar: -q kan upprepas, och varje sträng kan bära flera
+    # sökningar åtskilda med | (#38).
+    query_parts = list(args.queries or [])
+    if args.query:
+        query_parts.append(" ".join(args.query))
+    queries = _split_queries(query_parts)
+    # Listläge: -q betyder alltid en lista (även en enda -q), och | ger flera
+    # sökningar. En positionell sökning utan | är oförändrad (#38, ORDER vid
+    # slutronden: samma beteende för en och flera -q).
+    list_mode = bool(args.queries) or len(queries) > 1
+    # -k/--keys gäller en nyckellista, inte sökningar; listläge kan komma
+    # både från -q och från |, så kontrollen sker efter delningen.
+    if args.key and (args.queries or list_mode):
+        print(_msg("Flera sökningar (-q eller |) kan inte kombineras med -k.",
+                   "Several queries (-q or |) cannot be combined with -k."),
+              file=sys.stderr)
+        sys.exit(2)
+    if list_mode and (args.one or args.num is not None):
+        print(_msg("-1/-n kan inte användas i listläge (-q eller |); varje sökning ger sin bästa träff.",
+                   "-1/-n cannot be used in list mode (-q or |); each query gives its best hit."),
+              file=sys.stderr)
+        sys.exit(2)
+    if args.interactive and args.no_interactive:
+        print(_msg("-i och --no-interactive kan inte kombineras.",
+                   "-i and --no-interactive cannot be combined."), file=sys.stderr)
+        sys.exit(2)
+    if (args.interactive or args.no_interactive) and not list_mode:
+        print(_msg("-i/--no-interactive kan bara användas med -q eller |.",
+                   "-i/--no-interactive can only be used with -q or |."),
+              file=sys.stderr)
+        sys.exit(2)
+    if args.interactive and not (sys.stdin.isatty() and sys.stderr.isatty()):
+        print(_msg("-i kräver en terminal.", "-i requires a terminal."),
+              file=sys.stderr)
+        sys.exit(2)
+
     # Lintläge: varna för misstänkta namn, skriv inga referenser.
     if args.lint:
         if not bib_data:
@@ -3144,8 +3648,26 @@ def main():
             print(line)
         sys.exit(1 if errors else 0)
 
+    # Listläge: en lista med bästa träff per sökning, APA-sorterad (#38).
+    if list_mode:
+        if not bib_data:
+            print(_msg("Ingen data laddad.", "No data loaded."), file=sys.stderr)
+            sys.exit(1)
+        # Fråga bara när både inmatningen och prompten syns: med stderr
+        # omdirigerad vore väljaren osynlig och körningen skulle blockera.
+        can_ask = (sys.stdin.isatty() and sys.stderr.isatty()
+                   and not args.no_interactive)
+        try:
+            code = search_multiple(queries, args.format, can_ask=can_ask,
+                                   ask_all=args.interactive, key_only=args.key_only)
+        except KeyboardInterrupt:
+            print(file=sys.stderr)
+            sys.exit(130)
+        sys.exit(code)
+
     # Auto-fallback: utan TTY skulle prompt_toolkit-TUI:n crasha i asyncio.run.
-    if not sys.stdout.isatty() and not args.key and not args.one and args.num is None:
+    if (not sys.stdout.isatty() and not args.key and not args.one
+            and args.num is None and not args.key_only):
         if LANGUAGE == "sv":
             print("Icke-TTY detekterad; använder -n5. Ange -1 eller -n N för att tysta.",
                   file=sys.stderr)
@@ -3187,6 +3709,8 @@ def main():
 
     # Icke-interaktivt läge: -1/--one eller -n N
     num_results = args.num if args.num else (1 if args.one else None)
+    if args.key_only and num_results is None:
+        num_results = 1
     if num_results:
         if not bib_data:
             if LANGUAGE == "sv":
@@ -3195,14 +3719,17 @@ def main():
                 print("No data loaded.", file=sys.stderr)
             sys.exit(1)
 
-        if not args.query:
+        if not queries:
             if LANGUAGE == "sv":
                 print("Inga söktermer angivna.", file=sys.stderr)
             else:
                 print("No search terms provided.", file=sys.stderr)
             sys.exit(1)
 
-        output = get_top_search_results(args.query, args.format, limit=num_results)
+        if args.key_only:
+            output = "\n".join(get_top_search_keys(queries, limit=num_results))
+        else:
+            output = get_top_search_results(queries, args.format, limit=num_results)
         if output:
             print(output)
             sys.exit(0)
@@ -3214,9 +3741,8 @@ def main():
             sys.exit(1)
 
     # Interaktivt läge (default)
-    if args.query and bib_data:
-        query = " ".join(args.query)
-        search_entries(query)
+    if queries and bib_data:
+        search_entries(queries[0])
 
     interactive_shell()
 

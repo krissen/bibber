@@ -33,6 +33,11 @@ bibber -k A -k B                # -k can be repeated
 bibber --keys keys.txt          # one key per line; '#' comments; '-' reads stdin
 bibber -1 search terms          # best match
 bibber -n 5 search terms        # five best matches
+bibber -q A -q B                # several searches, one APA-sorted list
+bibber "A | B"                  # the same, the searches separated by |
+bibber -q A -q B --key-only     # the citekeys instead, one per line
+bibber -q A -q B -i             # ask about every search, even certain ones
+bibber -q A -q B --no-interactive   # skip uncertain searches instead of asking
 bibber search terms             # interactive search (TUI)
 bibber -f bib -k KEY            # the BibTeX entry instead of APA
 bibber -V                       # version (-v is --verbose)
@@ -60,6 +65,20 @@ The interactive command `lang sv|en` sets the language and saves it in
 `lang.json` in the cache directory (see Cache below). The saved language is the
 default for every later run, not only the current session. `--lang` overrides
 it for one run and saves nothing.
+
+### Several searches
+
+`-q QUERY` can be repeated, and one query may hold several searches separated by `|`, quoted so the shell does not read it as a pipe: `bibber "A | B"` is `bibber -q A -q B`. `-q` always prints a list, also with one `-q`, so a script that builds the arguments from a list gets the same kind of output for one item as for several. Each search picks its best hit, and the list is sorted as an APA 7 reference list (author, year, title); `-k` keeps its given order (suffix letters follow the `--lang` collation). Two searches that pick the same entry print it once, and works by the same author in the same year get the usual suffixes (`2004a`, `2004b`).
+
+A pick is uncertain when the best hit does not match every search term exactly, or when the runner-up scores as high. On a terminal an uncertain search is resolved interactively: the candidates are shown with their keys, and you choose one or skip. `-i` asks about every search, also the certain ones; `--no-interactive` never asks. Without interaction (no terminal, or `--no-interactive`) an uncertain search is skipped with a warning on stderr that names the search and the candidates' keys, and the exit code is 1. Both flags need `-q` or `|`, and `-1`/`-n` cannot be combined with them.
+
+`--key-only` prints the citation keys instead of the references, one per line, for `-1`, `-n` and several searches, so the output can be read back:
+
+```bash
+bibber -q A -q B --key-only | bibber --keys -
+```
+
+The compact `sc` view of the interactive mode also shows the key.
 
 ### Lint
 

@@ -522,6 +522,11 @@ check "-k KEY fil.bib" "Skolverket. (2025). *Ämnesplan i religionskunskap*." "$
 out="$(run --lang sv -n1 Toleransens altare)"
 contains "-n1 sökning" "*Toleransens altare* [Doktorsavhandling, Södertörn University]." "$out"
 
+# --- En citerad sökning delas på blanksteg (#38): samma träff som separata ord
+out="$(run --lang sv -n1 "Jahnke 2021 Toleransens")"
+contains "citerad sökning delas på blanksteg" \
+    "*Toleransens altare* [Doktorsavhandling, Södertörn University]." "$out"
+
 # --- Positionella argument som delas av en flagga (#3)
 exp="*Toleransens altare* [Doktorsavhandling, Södertörn University]."
 out="$("$PY" "$BIBBER" --lang sv "$TMP/main.bib" -n1 Toleransens altare 2>/dev/null)"
@@ -1682,6 +1687,583 @@ Press Council | {Press Council} | literal=True | behåller=- | ren=True
 EOF
 )"
 check "lint: förslagen är råa, giltiga och lintrena" "$expected" "$out"
+
+# --- Flersökning (#38): -q upprepas och | skiljer sökningar; listan är APA-sorterad
+flera_expected="$(printf '%s\n\n%s' \
+    "Huvud, A. (2000). *Från huvudfilen*. Förlag." \
+    "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University].")"
+out="$(run --lang sv -q "Från huvudfilen" -q "Toleransens altare")"
+check "flersökning: två referenser i APA-ordning" "$flera_expected" "$out"
+check "flersökning: | ger samma som -q" "$flera_expected" \
+    "$(run --lang sv "Från huvudfilen | Toleransens altare")"
+check "flersökning: given ordning spelar ingen roll" "$flera_expected" \
+    "$(run --lang sv -q "Toleransens altare" -q "Från huvudfilen")"
+check "flersökning: dublett skrivs en gång" \
+    "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University]." \
+    "$(run --lang sv -q "Toleransens altare" -q "Jahnke 2021")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -1 >/dev/null 2>"$TMP/e"; rc=$?
+check "flersökning: -1 med flera sökningar är ett fel" "2" "$rc"
+contains "flersökning: felmeddelandet" "kan inte användas i listläge" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -k Org2025 >/dev/null 2>"$TMP/e"; rc=$?
+check "flersökning: -q med -k är ett fel" "2" "$rc"
+contains "flersökning: -q/-k-meddelandet" "Flera sökningar (-q eller |) kan inte kombineras med -k." "$(cat "$TMP/e")"
+
+# --- Varje felkombination gäller för båda sökformsätten: -q och positionell |
+felkombination() { # namn, förväntat meddelande, flaggor...
+    local name="$1" msg="$2"; shift 2
+    local sokning rc
+    for sokning in "-q A -q B" "A | B"; do
+        # sökningen står först: -k med nargs="+" sväljer annars resten
+        # shellcheck disable=SC2086
+        "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv $sokning "$@" \
+            </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+        check "matris $name [$sokning]: exit 2" "2" "$rc"
+        contains "matris $name [$sokning]: meddelande" "$msg" "$(cat "$TMP/e")"
+    done
+}
+felkombination "-1" "kan inte användas i listläge" -1
+felkombination "-n" "kan inte användas i listläge" -n 2
+felkombination "-k" "Flera sökningar (-q eller |) kan inte kombineras med -k." -k Org2025
+felkombination "--key-only med -k" "--key-only kan inte kombineras med -k." \
+    --key-only -k Org2025
+felkombination "--key-only med -f bib" "--key-only kan inte kombineras med -f bib." \
+    --key-only -f bib
+felkombination "-i med --no-interactive" "-i och --no-interactive kan inte kombineras." \
+    -i --no-interactive
+felkombination "-i utan terminal" "-i kräver en terminal." -i
+# H4: två celler till i matrisen
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -i </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i med en sökning" "2" "$rc"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv A -i </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i med en positionell sökning" "2" "$rc"
+printf 'Org2025\n' > "$TMP/nycklar.txt"
+felkombination "--keys" "Flera sökningar (-q eller |) kan inte kombineras med -k." \
+    --keys "$TMP/nycklar.txt"
+# H2: -k (nargs="+") sväljer en efterföljande sökning; en citekey har inga blanksteg
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -k Org2025 "Jahnke 2021" >/dev/null 2>"$TMP/e"; rc=$?
+check "-k med en sökning i värdet: exit 2" "2" "$rc"
+contains "-k med en sökning i värdet: ledtråd" "ser ut som en sökning" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -k Org2025 "A | B" >/dev/null 2>"$TMP/e"; rc=$?
+check "-k med | i värdet: exit 2" "2" "$rc"
+
+# --- Osäker sökning utan TTY: hoppas över med varning, exitkod 1
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Skolverket 2025 Läroplan" \
+    -q "Toleransens altare" </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "osäker utan TTY: exitkod 1" "1" "$rc"
+contains "osäker utan TTY: varningen namnger sökningen" \
+    "Osäker sökning hoppades över: Skolverket 2025 Läroplan" "$(cat "$TMP/e")"
+contains "osäker utan TTY: kandidaternas nycklar" "kandidater: Org2025" "$(cat "$TMP/e")"
+contains "osäker utan TTY: säkra sökningar står kvar" "Toleransens altare" "$(cat "$TMP/o")"
+
+# --- Årssuffix och år utan datum i flersökningslistan
+cat > "$TMP/flera.bib" <<'EOF'
+@book{SammaB, author = {Samma, Sara}, title = {Beta}, year = {2000}}
+@book{SammaA, author = {Samma, Sara}, title = {Alfa}, year = {2000}}
+@book{SammaU, author = {Samma, Sara}, title = {Utan}}
+@book{SammaD, author = {Samma, Sara}, title = {Med}, year = {1999}}
+EOF
+out="$("$PY" "$BIBBER" -b "$TMP/flera.bib" --lang sv -q "Samma Beta" -q "Samma Alfa" 2>/dev/null)"
+check "flersökning: årssuffix i listan" \
+    "$(printf '%s\n\n%s' "Samma, S. (2000a). *Alfa*." "Samma, S. (2000b). *Beta*.")" "$out"
+out="$("$PY" "$BIBBER" -b "$TMP/flera.bib" --lang sv -q "Samma Med" -q "Samma Utan" 2>/dev/null)"
+check "flersökning: u.å. före daterat (PurdueOWLndapa7authors)" \
+    "$(printf '%s\n\n%s' "Samma, S. (u.å.). *Utan*." "Samma, S. (1999). *Med*.")" "$out"
+
+# --- Sorteringsnyckeln: partiklar och diakriter per --lang
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+cases = [
+    ("partikel", {"entrytype": "book", "author": "von Beethoven, Ludwig"}),
+    ("de", {"entrytype": "book", "author": "de la Cruz, Juan"}),
+    ("å", {"entrytype": "book", "author": "Åsberg, Anna"}),
+    ("ö", {"entrytype": "book", "author": "Öberg, Olle"}),
+    ("z", {"entrytype": "book", "author": "Zorn, Zeb"}),
+    ("ü", {"entrytype": "book", "author": "Übel, Ulla"}),
+    ("vdb", {"entrytype": "book", "author": "van den Berg, Jan"}),
+    ("thegrupp", {"entrytype": "book", "author": "{The Smithsonian}"}),
+    ("ő", {"entrytype": "book", "author": "Őry, Ottó"}),
+    ("ę", {"entrytype": "book", "author": "Ęcki, Ewa"}),
+    ("ô", {"entrytype": "book", "author": "Ôberg, Ola"}),
+    ("ű", {"entrytype": "book", "author": "Űbel, Ulla"}),
+    ("đ", {"entrytype": "book", "author": "Đukić, Davor"}),
+    ("þ", {"entrytype": "book", "author": "Þorvaldsson, Þór"}),
+    ("ł", {"entrytype": "book", "author": "Łukasiewicz, Jan"}),
+    ("ø", {"entrytype": "book", "author": "Øberg, Ole"}),
+    ("æ", {"entrytype": "book", "author": "Æbeltoft, Bo"}),
+    ("œ", {"entrytype": "book", "author": "Œuvre, Carl"}),
+    ("org", {"entrytype": "book", "author": "{Skolverket}"}),
+    ("grupp", {"entrytype": "book", "author": "{Skolverket, Sverige}"}),
+    ("uå", {"entrytype": "book", "title": "The Alpha book"}),
+    ("en", {"entrytype": "book", "author": "Doe, Jane"}),
+    ("smithj", {"entrytype": "book", "author": "Smith, John"}),
+    ("smitha", {"entrytype": "book", "author": "Smith, Anna"}),
+    ("flera", {"entrytype": "book", "author": "Doe, Jane and Roe, Rick"}),
+]
+for lang in ("sv", "en"):
+    m.LANGUAGE = lang
+    print(lang, " ".join(
+        f"{label}={str(m._author_sort_key(e)[0]).replace(chr(92) + 'x7f', '^')}"
+        for label, e in cases))
+PY
+)"
+expected="$(cat <<'EOF'
+sv partikel=(('beethoven', 1, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('^0sberg', 0, 'a.', ''),) ö=(('^4berg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ybel', 0, 'u.', ''),) vdb=(('berg', 1, 'j.', ''),) thegrupp=(('smithsonian', 0, '', ''),) ő=(('^6ry', 0, 'o.', ''),) ę=(('^3cki', 0, 'e.', ''),) ô=(('^8berg', 0, 'o.', ''),) ű=(('ybel', 0, 'u.', ''),) đ=(('dukic', 0, 'd.', ''),) þ=(('torvaldsson', 0, 't.', ''),) ł=(('łukasiewicz', 0, 'j.', ''),) ø=(('^5berg', 0, 'o.', ''),) æ=(('^2beltoft', 0, 'b.', ''),) œ=(('^7uvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
+en partikel=(('von beethoven', 0, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('asberg', 0, 'a.', ''),) ö=(('oberg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ubel', 0, 'u.', ''),) vdb=(('van den berg', 0, 'j.', ''),) thegrupp=(('smithsonian', 0, '', ''),) ő=(('ory', 0, 'o.', ''),) ę=(('ecki', 0, 'e.', ''),) ô=(('oberg', 0, 'o.', ''),) ű=(('ubel', 0, 'u.', ''),) đ=(('đukic', 0, 'd.', ''),) þ=(('þorvaldsson', 0, 'þ.', ''),) ł=(('łukasiewicz', 0, 'j.', ''),) ø=(('oberg', 0, 'o.', ''),) æ=(('aebeltoft', 0, 'b.', ''),) œ=(('oeuvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
+EOF
+)"
+check "sortering: partiklar, diakriter och personer sv/en" "$expected" "$out"
+
+# --- A1: i sv går "von X" efter lika "X", i en sorteras det under v (SOU1965_36)
+cat > "$TMP/prefix.bib" <<'EOF'
+@book{PrefixBrom, author = {Brömssen, Kerstin}, title = {Zqxbrom}, year = {2010}}
+@book{PrefixVon, author = {von Brömssen, Kerstin}, title = {Zqxvon}, year = {2005}}
+@book{PrefixEk, author = {Ek, Erik}, title = {Zqxek}, year = {2000}}
+@book{PrefixBromB, author = {Brömssen, Bo}, title = {Zqxdia1}, year = {2000}}
+@book{PrefixVonA, author = {von Brömssen, Anna}, title = {Zqxdia2}, year = {2000}}
+EOF
+prun() { "$PY" "$BIBBER" -b "$TMP/prefix.bib" "$@" 2>/dev/null; }
+check "prefix: sv, von efter Brömssen" "$(printf 'PrefixBrom\nPrefixVon\nPrefixEk')" \
+    "$(prun --lang sv --key-only -q zqxbrom -q zqxvon -q zqxek)"
+check "prefix: sv, oberoende av sökordningen" "$(printf 'PrefixBrom\nPrefixVon\nPrefixEk')" \
+    "$(prun --lang sv --key-only -q zqxek -q zqxvon -q zqxbrom)"
+check "prefix: en, von under v" "$(printf 'PrefixBrom\nPrefixEk\nPrefixVon')" \
+    "$(prun --lang en --key-only -q zqxbrom -q zqxvon -q zqxek)"
+# D1: prefixflaggan står före initialerna -- alla Brömssen före alla von Brömssen
+check "prefix: flaggan före initialerna" \
+    "$(printf 'PrefixBromB\nPrefixBrom\nPrefixVonA\nPrefixVon\nPrefixEk')" \
+    "$(prun --lang sv --key-only -q zqxdia1 -q zqxdia2 -q zqxbrom -q zqxvon -q zqxek)"
+
+# --- Kompaktvyn visar nyckeln, och den överlever trunkering (#38)
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+print(m.build_compact_line(index=1, score=100.0, key="Nyckel2024",
+                           authors="Efternamn, E", year="2024", title="En titel",
+                           query_terms=[], max_len=95))
+lång = "x" * 200
+line = m.build_compact_line(index=2, score=42.5, key="Lang2020",
+                            authors="Efternamn, E", year="2020", title=lång,
+                            query_terms=[], max_len=60)
+print(len(line), "Lang2020" in line)
+PY
+)"
+expected="$(printf '%s\n%s' "[1] 100.0% | Nyckel2024 | Efternamn, E | 2024 | En titel" "60 True")"
+check "kompaktvyn: nyckeln syns och överlever trunkering" "$expected" "$out"
+
+# --- -i/--no-interactive: felkombinationer
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -i --no-interactive </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i med --no-interactive" "2" "$rc"
+contains "interaktion: -i/--no-interactive-meddelandet" \
+    "-i och --no-interactive kan inte kombineras." "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --no-interactive A </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: --no-interactive utan -q eller |" "2" "$rc"
+contains "interaktion: flersökningskravet" \
+    "kan bara användas med -q eller |" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -q B -i </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i utan terminal" "2" "$rc"
+contains "interaktion: terminalkravet" "-i kräver en terminal." "$(cat "$TMP/e")"
+
+# --- Väljaren: val, överhopp, omläsning och EOF utan TTY (injicerad inmatning)
+out="$("$PY" - "$BIBBER" <<'PY'
+import contextlib, importlib.machinery, importlib.util, io, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+cands = [{"idx": i, "key": f"K{i}", "score": 100.0 - i, "authors": "E, F",
+          "year": "2020", "title": f"T{i}"} for i in range(3)]
+
+def pick(ask):
+    with contextlib.redirect_stderr(io.StringIO()):
+        chosen = m.pick_candidate("sök", cands, ask=ask)
+    return chosen["key"] if chosen else None
+
+print(pick(lambda: "2"))
+print(pick(lambda: "s"))
+print(pick(lambda: ""))
+seq = iter(["x", "9", "1"])
+print(pick(lambda: next(seq)))
+def eof():
+    raise EOFError
+print(pick(eof))
+def kb():
+    raise KeyboardInterrupt
+try:
+    pick(kb)
+except KeyboardInterrupt:
+    print("avbruten")
+PY
+)"
+expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s' K1 None None K0 None avbruten)"
+check "väljaren: val, överhopp, omläsning, EOF och Ctrl-C" "$expected" "$out"
+
+# --- Väljaren kopplad till flersökningen (can_ask utan TTY, injicerad ask)
+out="$("$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
+import contextlib, importlib.machinery, importlib.util, io, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+m.load_bibtex([sys.argv[2]])
+m.LANGUAGE = "sv"
+answers = iter(["2"])
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+    rc = m.search_multiple(["Skolverket 2025 Läroplan", "Toleransens altare"],
+                           can_ask=True, ask=lambda: next(answers))
+print(rc, "Verbum" in buf.getvalue())
+with contextlib.redirect_stdout(buf := io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rc = m.search_multiple(["Skolverket 2025 Läroplan"], can_ask=True, ask=lambda: "s")
+print(rc, buf.getvalue() == "")
+answers = iter(["1"])
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rc = m.search_multiple(["Toleransens altare"], can_ask=True, ask_all=True,
+                           ask=lambda: next(answers))
+print(rc)
+PY
+)"
+expected="$(printf '%s\n%s\n%s' "0 True" "1 True" "0")"
+check "väljaren: vald kandidat, överhopp och -i för säker sökning" "$expected" "$out"
+
+# --- --key-only: nycklar i stället för referenser, en per rad (#38)
+check "--key-only -1" "Dr2021" "$(run --lang sv -1 --key-only "Toleransens altare")"
+check "--key-only utan -1/-n ger bästa träff" "Dr2021" \
+    "$(run --lang sv --key-only "Toleransens altare")"
+out="$(run --lang sv -q "Från huvudfilen" -q "Toleransens altare" --key-only)"
+check "--key-only i flersökning, listans ordning" "$(printf 'Delad2000\nDr2021')" "$out"
+check "--key-only går tillbaka via --keys -" \
+    "$(printf '%s\n\n%s' "Huvud, A. (2000). *Från huvudfilen*. Förlag." "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University].")" \
+    "$(printf '%s\n' "$out" | run --lang sv --keys -)"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --key-only -k Org2025 >/dev/null 2>"$TMP/e"; rc=$?
+check "--key-only med -k är ett fel" "2" "$rc"
+contains "--key-only/-k-meddelandet" "--key-only kan inte kombineras med -k." "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --key-only -f bib -1 x >/dev/null 2>"$TMP/e"; rc=$?
+check "--key-only med -f bib är ett fel" "2" "$rc"
+contains "--key-only/-f bib-meddelandet" "--key-only kan inte kombineras med -f bib." "$(cat "$TMP/e")"
+# -d får inte skriva i stdout, som är datakanalen för --key-only
+check "debug: -d blandar inte in sig i --key-only" "Dr2021" \
+    "$(run --lang sv -d -1 --key-only "Toleransens altare")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -d -k Org2025 >"$TMP/o" 2>"$TMP/e"
+contains "debug: utskriften går till stderr" "[DEBUG]" "$(cat "$TMP/e")"
+lacks "debug: inget debug i stdout" "[DEBUG]" "$(cat "$TMP/o")"
+
+# --- D3: hela listan, en cell per ordningsregel och språk
+cat > "$TMP/sort.bib" <<'EOF'
+@book{SortUtan, author = {Åberg, Anna}, title = {Zqxa1}}
+@book{SortDatum, author = {Åberg, Anna}, title = {Zqxa2}, year = {1999}}
+@book{SortEnsam, author = {Doe, Jane}, title = {Zqxa3}, year = {2000}}
+@book{SortFlera, author = {Doe, Jane and Roe, Rick}, title = {Zqxa4}, year = {1999}}
+@book{SortAndra, author = {Doe, Jane and Aaa, Bo}, title = {Zqxa5}, year = {2001}}
+@book{SortAn, author = {Ek, Erik}, title = {An apple Zqxan}, year = {2000}}
+@book{SortThe, author = {Ek, Erik}, title = {The zebra Zqxthe}, year = {2001}}
+@book{SortGrupp, author = {{Skolverket}}, title = {Zqxg}, year = {2000}}
+@book{SortTitel, title = {Beta utan författare Zqxbeta}, year = {2000}}
+@book{SortBrom, author = {Brömssen, Kerstin}, title = {Zqxbrom}, year = {2005}}
+@book{SortVon, author = {von Brömssen, Kerstin}, title = {Zqxvon}, year = {2010}}
+@book{SortÅ, author = {Åsberg, Anna}, title = {Zqxå}, year = {2000}}
+@book{SortÖ, author = {Öberg, Olle}, title = {Zqxö}, year = {2000}}
+@book{SortZ, author = {Zorn, Zeb}, title = {Zqxz}, year = {2000}}
+@book{SortSmithA, author = {Smith, Anna}, title = {Zqxsa}, year = {2020}}
+@book{SortSmithJ1, author = {Smith, John}, title = {Alfa Zqxsj1}, year = {2020}}
+@book{SortSmithJ2, author = {Smith, John}, title = {Beta Zqxsj2}, year = {2020}}
+EOF
+srun() { "$PY" "$BIBBER" -b "$TMP/sort.bib" "$@" 2>/dev/null; }
+sortqueries=(-q zqxa1 -q zqxa2 -q zqxa3 -q zqxa4 -q zqxa5 -q zqxan -q zqxthe
+             -q zqxg -q zqxbeta -q zqxbrom -q zqxvon -q zqxå -q zqxö -q zqxz
+             -q zqxsa -q zqxsj1 -q zqxsj2)
+check "sortering: hela listan, sv" \
+    "$(printf '%s\n' SortTitel SortBrom SortVon SortEnsam SortAndra SortFlera \
+        SortAn SortThe SortGrupp SortSmithA SortSmithJ1 SortSmithJ2 SortZ \
+        SortUtan SortDatum SortÅ SortÖ)" \
+    "$(srun --lang sv --key-only "${sortqueries[@]}")"
+check "sortering: hela listan, en" \
+    "$(printf '%s\n' SortUtan SortDatum SortÅ SortTitel SortBrom SortEnsam \
+        SortAndra SortFlera SortAn SortThe SortÖ SortGrupp SortSmithA \
+        SortSmithJ1 SortSmithJ2 SortVon SortZ)" \
+    "$(srun --lang en --key-only "${sortqueries[@]}")"
+contains "sortering: årssuffixen hänger ihop" "Smith, J. (2020a). *Alfa Zqxsj1*." \
+    "$(srun --lang en -q zqxsj1 -q zqxsj2)"
+contains "sortering: årssuffixen hänger ihop, b" "Smith, J. (2020b). *Beta Zqxsj2*." \
+    "$(srun --lang en -q zqxsj2 -q zqxsj1)"
+# --- D1: året härleds ur date när year saknas, både i poängsättning och exakthet
+cat > "$TMP/dateonly.bib" <<'EOF'
+@book{DateOnly, author = {Datum, Dan}, title = {Endast datum}, date = {2015-05}}
+EOF
+out="$("$PY" - "$BIBBER" "$TMP/dateonly.bib" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+m.load_bibtex([sys.argv[2]])
+m.LANGUAGE = "sv"
+scored = dict(m._score_entries(["2015"]))
+idx = next(i for i, e in enumerate(m.bib_data.values()) if e.get("date") == "2015-05")
+print(scored[idx])
+print(m._exact_terms(idx, ["2015"]))
+PY
+)"
+check "date utan year räknas som år i poängsättningen" "$(printf '%s\n%s' 100.0 1)" "$out"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --no-interactive -q "Datum 2009 Senare" \
+    -q "Toleransens altare" </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "date utan year är inte osäker" "0" "$rc"
+contains "date utan year står kvar i listan" "Senare kapitel" "$(cat "$TMP/o")"
+
+# --- A1: sortering och årssuffix delar författaridentitet (invariantmatris)
+cat > "$TMP/matris.bib" <<'EOF'
+@book{MidAaa, author = {Smith, John}, title = {Aaa}, year = {2020}}
+@book{MidCcc, author = {Smith, John}, title = {Ccc}, year = {2020}}
+@book{MidEnsam, author = {Smith, John}, title = {Bbb qensam}, year = {2020}}
+@book{MidMed, author = {Smith, John and Doe, Anna}, title = {Bbb qmed}, year = {2020}}
+@book{MidEtal, author = {Smith, John and others}, title = {Bbb qetal}, year = {2020}}
+@book{MidEtal2019, author = {Smith, John and others}, title = {Nnn tidigare}, year = {2019}}
+@book{MidRed, editor = {Smith, John}, title = {Bbb qred}, year = {2020}}
+@book{MidJr, author = {Smith, John, Jr.}, title = {Bbb qjr}, year = {2020}}
+@book{MidDia, author = {Smíth, John}, title = {Bbb qdia}, year = {2020}}
+@book{MidVon, author = {von Smith, John}, title = {Bbb qvon}, year = {2020}}
+@book{MidAnna, author = {Smith, Anna}, title = {Bbb qanna}, year = {2020}}
+@book{MidGrupp, author = {{Skolverket}}, title = {Bbb qgrupp}, year = {2020}}
+@book{MidTitel, title = {Bbb qtitel}, year = {2020}}
+@book{Ar2005, author = {Smith, John}, title = {Ppp gammal}, year = {2005}}
+@book{Ar2020a, author = {Smith, John}, title = {Sss xxx}, year = {2020}}
+@book{Ar2020b, author = {Smith, John}, title = {Sss yyy}, year = {2020}}
+@book{MidEnsam2010, author = {Smith, John}, title = {Qqq qensam}, year = {2010}}
+@book{MidMed2010, author = {Smith, John and Doe, Anna}, title = {Qqq qmed}, year = {2010}}
+@book{MidEtal2010, author = {Smith, John and others}, title = {Qqq qetal}, year = {2010}}
+@book{MidRed2010, editor = {Smith, John}, title = {Qqq qred}, year = {2010}}
+@book{MidJr2010, author = {Smith, John, Jr.}, title = {Qqq qjr}, year = {2010}}
+@book{MidDia2010, author = {Smíth, John}, title = {Qqq qdia}, year = {2010}}
+@book{MidVon2010, author = {von Smith, John}, title = {Qqq qvon}, year = {2010}}
+@book{MidAnna2010, author = {Smith, Anna}, title = {Qqq qanna}, year = {2010}}
+@book{MidGrupp2010, author = {{Skolverket}}, title = {Qqq qgrupp}, year = {2010}}
+@book{MidTitel2010, title = {Qqq qtitel}, year = {2010}}
+@book{TitA, author = {Tore, Tove}, title = {Ångest zqxt1}, year = {2020}}
+@book{TitB, author = {Tore, Tove}, title = {Zebra zqxt2}, year = {2020}}
+@book{TitC, author = {Tore, Tove}, title = {Éclair zqxt3}, year = {2020}}
+@book{TitD, author = {Tore, Tove}, title = {Apple zqxt4}, year = {2020}}
+@book{TitUtanA, title = {Ångest zqxt5}, year = {2020}}
+@book{TitUtanB, title = {Zebra zqxt6}, year = {2020}}
+@book{TitUtanC, title = {Apple zqxt7}, year = {2020}}
+EOF
+mrun() { "$PY" "$BIBBER" -b "$TMP/matris.bib" "$@" 2>/dev/null; }
+suffix_ok() { # referensrader -> ok om suffixraderna (a, b, ...) ligger intill i ordning
+    grep -v '^$' | awk 'match($0, /\(20[0-9][0-9][a-z]\)/) {
+        bokstav = substr($0, RSTART + 5, 1)
+        if (sist && (NR != sist + 1 || bokstav <= forra)) fel = 1
+        sist = NR; forra = bokstav; n++
+    }
+    END { print (fel || n < 2) ? "fel" : "ok" }'
+}
+matris_cell_sprak() { # språk, namn, förväntade nycklar, sökningar...
+    local lang="$1" form="$2" expected="$3"; shift 3
+    check "matris $lang $form: listan" "$expected" \
+        "$(mrun --lang "$lang" --key-only "$@")"
+    check "matris $lang $form: suffixen intill i ordning" "ok" \
+        "$(mrun --lang "$lang" "$@" | suffix_ok)"
+}
+matris_cell() { # namn, förväntade nycklar, sökningar...
+    matris_cell_sprak sv "$@"
+    matris_cell_sprak en "$@"
+}
+matris_cell ensam "$(printf 'MidAaa\nMidEnsam\nMidCcc')" -q Aaa -q "Bbb qensam" -q Ccc
+matris_cell medförfattare "$(printf 'MidAaa\nMidCcc\nMidMed')" -q Aaa -q "Bbb qmed" -q Ccc
+matris_cell etal "$(printf 'MidAaa\nMidCcc\nMidEtal')" -q Aaa -q "Bbb qetal" -q Ccc
+matris_cell redaktör "$(printf 'MidAaa\nMidCcc\nMidRed')" -q Aaa -q "Bbb qred" -q Ccc
+matris_cell jr "$(printf 'MidAaa\nMidCcc\nMidJr')" -q Aaa -q "Bbb qjr" -q Ccc
+matris_cell diakrit "$(printf 'MidAaa\nMidCcc\nMidDia')" -q Aaa -q "Bbb qdia" -q Ccc
+matris_cell partikel "$(printf 'MidAaa\nMidCcc\nMidVon')" -q Aaa -q "Bbb qvon" -q Ccc
+matris_cell initialer "$(printf 'MidAnna\nMidAaa\nMidCcc')" -q Aaa -q "Bbb qanna" -q Ccc
+matris_cell grupp "$(printf 'MidGrupp\nMidAaa\nMidCcc')" -q Aaa -q "Bbb qgrupp" -q Ccc
+matris_cell titel "$(printf 'MidTitel\nMidAaa\nMidCcc')" -q Aaa -q "Bbb qtitel" -q Ccc
+for lang in sv en; do
+    check "matris $lang etal 2019: ensam författare först" \
+        "$(printf 'MidAaa\nMidCcc\nMidEtal2019')" \
+        "$(mrun --lang "$lang" --key-only -q Aaa -q "Nnn tidigare" -q Ccc)"
+    check "matris $lang etal 2019: suffixen intill i ordning" "ok" \
+        "$(mrun --lang "$lang" -q Aaa -q "Nnn tidigare" -q Ccc | suffix_ok)"
+done
+# Årsdimension: varje form prövas med verk före, mellan och efter suffixparets år.
+matris_cell "år:ensam" "$(printf 'Ar2005\nMidEnsam2010\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qensam" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:medförfattare" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidMed2010')" \
+    -q Ppp -q "Qqq qmed" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:etal" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidEtal2010')" \
+    -q Ppp -q "Qqq qetal" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:redaktör" "$(printf 'Ar2005\nMidRed2010\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qred" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:jr" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidJr2010')" \
+    -q Ppp -q "Qqq qjr" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:diakrit" "$(printf 'Ar2005\nMidDia2010\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qdia" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:partikel" "$(printf 'Ar2005\nAr2020a\nAr2020b\nMidVon2010')" \
+    -q Ppp -q "Qqq qvon" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:initialer" "$(printf 'MidAnna2010\nAr2005\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qanna" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:grupp" "$(printf 'MidGrupp2010\nAr2005\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qgrupp" -q "Sss xxx" -q "Sss yyy"
+matris_cell "år:titel" "$(printf 'MidTitel2010\nAr2005\nAr2020a\nAr2020b')" \
+    -q Ppp -q "Qqq qtitel" -q "Sss xxx" -q "Sss yyy"
+# Titelordningen går genom språkkollationen, också för suffixbokstäverna:
+# en räknar Å som A, sv lägger Å efter Z.
+matris_cell_sprak sv "titel" "$(printf 'TitD\nTitC\nTitB\nTitA')" \
+    -q zqxt1 -q zqxt2 -q zqxt3 -q zqxt4
+matris_cell_sprak en "titel" "$(printf 'TitA\nTitD\nTitC\nTitB')" \
+    -q zqxt1 -q zqxt2 -q zqxt3 -q zqxt4
+check "titel på författarplatsen, sv" "$(printf 'TitUtanC\nTitUtanB\nTitUtanA')" \
+    "$(mrun --lang sv --key-only -q zqxt5 -q zqxt6 -q zqxt7)"
+check "titel på författarplatsen, en" "$(printf 'TitUtanA\nTitUtanC\nTitUtanB')" \
+    "$(mrun --lang en --key-only -q zqxt5 -q zqxt6 -q zqxt7)"
+
+# --- H1: sorteringen och ledet använder samma trunkerade namnlista (21 författare)
+gemensam=""
+for i in $(seq -w 1 19); do gemensam="$gemensam Ee$i, A. and"; done
+{
+    printf '@book{BigA, author = {%s Mmm, M. and Zed, Z.}, title = {Zxaa}, year = {2020}}\n' "$gemensam"
+    printf '@book{BigB, author = {%s Ooo, O. and Zed, Z.}, title = {Zxbb}, year = {2020}}\n' "$gemensam"
+    printf '@book{BigC, author = {%s Nnn, N. and Yyy, Y.}, title = {Zxcc}, year = {2020}}\n' "$gemensam"
+} > "$TMP/stor.bib"
+mrun() { "$PY" "$BIBBER" -b "$TMP/stor.bib" "$@" 2>/dev/null; }
+check "21 författare: suffixparet hålls ihop" "$(printf 'BigC\nBigA\nBigB')" \
+    "$(mrun --lang en --key-only -q Zxaa -q Zxbb -q Zxcc)"
+check "21 författare: suffixen intill i ordning" "ok" \
+    "$(mrun --lang en -q Zxaa -q Zxbb -q Zxcc | suffix_ok)"
+
+# --- NFC/NFD: samma ordning, suffix och träff för båda formerna (#8 punkt 1)
+cat > "$TMP/norm.bib" <<'EOF'
+@book{NormA, author = {Tore, Tove}, title = {Ångest zqxn1}, year = {2020}}
+@book{NormB, author = {Tore, Tove}, title = {Zebra zqxn2}, year = {2020}}
+@book{NormC, author = {Tore, Tove}, title = {Éclair zqxn3}, year = {2020}}
+@book{NormD, author = {Åberg, Anna}, title = {Zqxn4}, year = {2020}}
+@book{NormE, author = {Åberg, Anna}, title = {Zqxn5}, year = {2020}}
+EOF
+# NormE skrivs i NFD medan NormD är NFC: samma författare, kanoniskt ekvivalenta
+"$PY" - "$TMP/norm.bib" <<'PY'
+import sys, unicodedata
+p = sys.argv[1]
+s = open(p).read()
+i = s.rindex("Åberg")
+open(p, "w").write(s[:i] + unicodedata.normalize("NFD", s[i:]))
+PY
+"$PY" -c 'import sys, unicodedata; open(sys.argv[2], "w").write(unicodedata.normalize("NFD", open(sys.argv[1]).read()))' \
+    "$TMP/norm.bib" "$TMP/norm_nfd.bib"
+nrun() { local fil="$1"; shift; "$PY" "$BIBBER" -b "$fil" "$@" 2>/dev/null; }
+check "NFC/NFD sv: NFC-biblioteket" "$(printf 'NormC\nNormB\nNormA')" \
+    "$(nrun "$TMP/norm.bib" --lang sv --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD sv: NFD-biblioteket ger samma" "$(printf 'NormC\nNormB\nNormA')" \
+    "$(nrun "$TMP/norm_nfd.bib" --lang sv --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD en: NFC-biblioteket" "$(printf 'NormA\nNormC\nNormB')" \
+    "$(nrun "$TMP/norm.bib" --lang en --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD en: NFD-biblioteket ger samma" "$(printf 'NormA\nNormC\nNormB')" \
+    "$(nrun "$TMP/norm_nfd.bib" --lang en --key-only -q zqxn1 -q zqxn2 -q zqxn3)"
+check "NFC/NFD: samma författare i NFC och NFD får ett suffixpar" "ok" \
+    "$(nrun "$TMP/norm.bib" --lang sv -q zqxn4 -q zqxn5 | suffix_ok)"
+nfd_angest="$("$PY" -c 'import unicodedata; print(unicodedata.normalize("NFD", "Ångest"))')"
+"$PY" "$BIBBER" -b "$TMP/norm.bib" --lang sv -q "$nfd_angest zqxn1" -q "Zebra zqxn2" \
+    </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "NFC/NFD: NFD-sökning mot NFC-biblioteket är säker" "0" "$rc"
+contains "NFC/NFD: NFD-sökning träffar rätt" "Ångest" "$(cat "$TMP/o")"
+"$PY" "$BIBBER" -b "$TMP/norm_nfd.bib" --lang sv -q "Ångest zqxn1" -q "Zebra zqxn2" \
+    </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "NFC/NFD: NFC-sökning mot NFD-biblioteket är säker" "0" "$rc"
+
+# --- Mätverktyget fungerar också mot ett litet bibliotek utan acceptansexemplen
+cat > "$TMP/liten.bib" <<'EOF'
+@book{Liten2001, author = {Liten, Lars}, title = {En liten bok}, year = {2001}}
+@book{Liten2002, author = {Liten, Lars}, title = {En annan bok}, year = {2002}}
+@book{Liten2003, author = {Annan, Astrid}, title = {Tredje boken}, year = {2003}}
+EOF
+"$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/liten.bib" >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "mätverktyget: liten bib utan exemplen" "0" "$rc"
+contains "mätverktyget: exemplen hoppas över" "hoppas över" "$(cat "$TMP/o")"
+
+# --- Klassfix: antaganden om bibliotekets storlek och innehåll (#9)
+# Mätverktyget: 0, 1 och 2 poster, med och utan ett av de fasta exemplen
+for n in 0 1 2; do
+    : > "$TMP/m$n.bib"
+    [ "$n" -ge 1 ] && printf '@book{Lite1, author = {Lite, Lars}, title = {Historia ett}, year = {2001}}\n' >> "$TMP/m$n.bib"
+    [ "$n" -ge 2 ] && printf '@book{Lite2, author = {Annan, Astrid}, title = {Rapport två}, year = {2002}}\n' >> "$TMP/m$n.bib"
+    "$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/m$n.bib" \
+        >"$TMP/o" 2>"$TMP/e"; rc=$?
+    check "mätverktyget: $n poster" "0" "$rc"
+    lacks "mätverktyget: $n poster kraschar inte" "Traceback" "$(cat "$TMP/e")"
+done
+printf '@book{Bromssen2007, author = {Brömssen, Kerstin}, title = {Reflections}, year = {2007}}\n' > "$TMP/mex.bib"
+"$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/mex.bib" >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "mätverktyget: ett fast exempel finns" "0" "$rc"
+lacks "mätverktyget: det befintliga exemplet hoppas inte över" "Bromssen2007" \
+    "$(grep 'hoppas över' "$TMP/o")"
+contains "mätverktyget: de saknade exemplen listas" "Jahnke2021" \
+    "$(grep 'hoppas över' "$TMP/o")"
+
+# Flersökningen i bibber: 0, 1 och 2 poster
+for n in 0 1 2; do
+    case "$n" in
+        0) qs=(-q Zqx -q Zqy); vantat=1 ;;
+        1) qs=(-q Lite -q Historia); vantat=0 ;;
+        2) qs=(-q Lite -q Rapport); vantat=0 ;;
+    esac
+    "$PY" "$BIBBER" -b "$TMP/m$n.bib" --lang sv --no-interactive "${qs[@]}" \
+        </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+    check "flersökning: $n poster, exit" "$vantat" "$rc"
+    lacks "flersökning: $n poster kraschar inte" "Traceback" "$(cat "$TMP/e")"
+done
+out="$("$PY" - "$BIBBER" "$TMP/m1.bib" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+print(m._uncertain(["x"], []))
+m.load_bibtex([sys.argv[2]])
+print(m._uncertain(["lite"], [(0, 100.0)]))
+PY
+)"
+check "_uncertain: 0 träff osäker, 1 säker träff säker" "$(printf 'True\nFalse')" "$out"
+
+# --- D4: -q betyder alltid listläge, även med en enda sökning
+out="$("$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Toleransens altare" </dev/null 2>"$TMP/e")"
+check "-q med en sökning: listläge, en post" \
+    "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University]." "$out"
+lacks "-q med en sökning: ingen -n5-reserv" "Icke-TTY" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Toleransens altare" --no-interactive \
+    </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "-q med en sökning: --no-interactive tillåts" "0" "$rc"
+check "-q med en sökning: --key-only" "Dr2021" \
+    "$("$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Toleransens altare" --key-only </dev/null 2>/dev/null)"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Skolverket 2025 Läroplan" \
+    </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "-q med en sökning: osäker hoppas över" "1" "$rc"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -1 </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "-q med -1 är ett fel" "2" "$rc"
+
+# --- H3: mätverktyget städar sin temporära katalog (egen TMPDIR, ingen kapplöpning)
+mkdir -p "$TMP/tmpdir"
+fore="$(ls -d "$TMP/tmpdir"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
+TMPDIR="$TMP/tmpdir" "$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/m1.bib" >/dev/null 2>&1
+efter="$(ls -d "$TMP/tmpdir"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
+check "mätverktyget: temporärkatalogen städas" "$fore" "$efter"
+
+# --- H7: listvyns filter söker också i nyckelkolumnen
+out="$("$PY" - "$BIBBER" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+rader = [{"key": "Nyckel2024", "authors": "A, B", "title": "Titel", "year": "2024"},
+         {"key": "Annan1999", "authors": "C, D", "title": "Nyckelord i titeln", "year": "1999"}]
+print(len(m._filter_results(rader, "nyckel")))
+print(len(m._filter_results(rader, "c, d")))
+PY
+)"
+check "listvyns filter: nyckelkolumnen" "$(printf '2\n1')" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
