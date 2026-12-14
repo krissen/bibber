@@ -317,6 +317,7 @@ Interaktiva kommandon:
   sök <termer>     : Standardsökning
   sc <termer> [n]  : Kompakt sökning
   kopiera <index>  : Kopiera referens
+  nyckel <index>   : Kopiera citekey
   lang <sv|en>     : Byt språk
   hjälp            : Hjälptext
   avsluta          : Avsluta
@@ -2827,8 +2828,37 @@ def render_lines_with_highlight(lines, selected_index):
             out.append(line)
     return "\n".join(out)
 
-def _do_copy(index):
-    """Kopiera referens från den aktuella listan."""
+def _result_key(result):
+    """Citekeyn för en träff i en resultatlista.
+
+    Formaterade träffar bär nyckeln själva ("key", se
+    _format_scored_entries); saknas den faller vi tillbaka på "idx",
+    alltså postens plats i bib_data, som _do_copy gjorde förr.
+    """
+    key = result.get("key")
+    if key:
+        return key
+    keys = list(bib_data.keys())
+    return keys[result["idx"]]
+
+
+def _copy_text_for_result(result, kind="reference"):
+    """Texten som kopieras för en träff: referensen eller citekeyn."""
+    key = _result_key(result)
+    if kind == "key":
+        return key
+    return generate_apa(bib_data[key], key)
+
+
+def _copied_label(kind="reference"):
+    """Bekräftelsen säger vad som kopierades, på aktuellt språk."""
+    if kind == "key":
+        return "Nyckel kopierad" if LANGUAGE == "sv" else "Key copied"
+    return "Referens kopierad" if LANGUAGE == "sv" else "Reference copied"
+
+
+def _do_copy(index, kind="reference"):
+    """Kopiera referens eller citekey från den aktuella listan."""
 
     # Debug-info
     debug_log(f"Kopiering: Försöker kopiera index {index} från {len(last_shown_results)} resultat.")
@@ -2837,22 +2867,14 @@ def _do_copy(index):
         print("Ogiltigt index.")
         return
 
-    # Hämta sökresultatets "idx" som pekar in i bib_data
     result = last_shown_results[index]
-    real_idx = result["idx"]  # den index ni satte i _search_and_score_entries
+    text = _copy_text_for_result(result, kind)
 
-    # Hämta den riktiga bibposten:
-    keys = list(bib_data.keys())
-    key = keys[real_idx]
-    bib_entry = bib_data[key]
-
-    # Skicka bibposten till generate_apa:
-    apa = generate_apa(bib_entry, key)
-
-    # Output till användaren
-    print(f"\n{apa}\n")
-    copy_to_clipboard(apa)
-    debug_log(f"Referens kopierad: {apa}")
+    # Output till användaren: etiketten säger om det är referensen eller
+    # nyckeln som ligger i urklippet.
+    print(f"\n{_copied_label(kind)}: {text}\n")
+    copy_to_clipboard(text)
+    debug_log(f"{_copied_label(kind)}: {text}")
 
 def _print_help():
     if LANGUAGE=="sv":
@@ -2862,6 +2884,7 @@ Kommandon:
   sök <termer>          : Standard sök
   sc <termer> [antal]   : Kompakt sök
   kopiera <index>       : Kopiera referens
+  nyckel <index>        : Kopiera citekey
   lang <sv|en>          : Byt språk
   hjälp                 : Denna hjälp
   avsluta               : Avsluta
@@ -2873,6 +2896,7 @@ Commands:
   search <terms>        : Standard search
   sc <terms> [n]        : Compact search
   copy <index>          : Copy reference
+  key <index>           : Copy citekey
   lang <sv|en>          : Switch language
   help                  : This help
   exit                  : Quit
@@ -2945,6 +2969,19 @@ def interactive_shell():
                 try:
                     ix= int(args[1])-1
                     _do_copy(ix)
+                except ValueError:
+                    print("Ange en siffra.\n")
+                continue
+
+            # nyckel/key kopierar citekeyn i stället för referensen,
+            # med samma indexering och felmeddelanden som kopiera/copy.
+            if cmd in ["key","nyckel"]:
+                if len(args)<2:
+                    print("Usage: key <index> / nyckel <index>")
+                    continue
+                try:
+                    ix= int(args[1])-1
+                    _do_copy(ix, kind="key")
                 except ValueError:
                     print("Ange en siffra.\n")
                 continue

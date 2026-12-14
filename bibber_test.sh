@@ -1932,6 +1932,69 @@ PY
 expected="$(printf '%s\n%s\n%s' "0 True" "1 True" "0")"
 check "väljaren: vald kandidat, överhopp och -i för säker sökning" "$expected" "$out"
 
+# --- REPL: nyckel/key kopierar citekeyn, kopiera referensen (#39, beslut 1 och 3)
+# Injicerad inmatning och ersatt copy_to_clipboard: ingen TTY, inget urklipp.
+out="$("$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
+import contextlib, importlib.machinery, importlib.util, io, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+m.load_bibtex([sys.argv[2]])
+keys = list(m.bib_data.keys())
+m.last_shown_results = [{"idx": keys.index("Dr2021"), "key": "Dr2021"},
+                        {"idx": keys.index("Bok2007"), "key": "Bok2007"}]
+copied = []
+m.copy_to_clipboard = copied.append
+m._ensure_interactive_imports()
+answers = iter(["nyckel 2", "key 1", "nyckel 9", "nyckel x", "nyckel", "avsluta"])
+class FakeSession:
+    def __init__(self, history=None):
+        pass
+    def prompt(self, text):
+        return next(answers)
+m.PromptSession = FakeSession
+m.FileHistory = lambda *a, **k: None
+m.LANGUAGE = "sv"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m.interactive_shell()
+out_sv = buf.getvalue()
+print("Nyckel kopierad: Bok2007" in out_sv)
+print("Nyckel kopierad: Dr2021" in out_sv)
+print("Ogiltigt index." in out_sv)
+print("Ange en siffra." in out_sv)
+print("Usage: key <index> / nyckel <index>" in out_sv)
+print(copied)
+answers = iter(["key 1", "kopiera 1", "exit"])
+copied.clear()
+m.LANGUAGE = "en"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m.interactive_shell()
+out_en = buf.getvalue()
+print("Key copied: Dr2021" in out_en)
+print("Reference copied:" in out_en)
+print(copied[0] == "Dr2021" if copied else False)
+print(copied[1].startswith("Jahnke, F. (2021). *Toleransens altare*")
+      if len(copied) > 1 else False)
+m.LANGUAGE = "sv"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m._print_help()
+print("nyckel <index>" in buf.getvalue() and "Kopiera citekey" in buf.getvalue())
+m.LANGUAGE = "en"
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    m._print_help()
+print("key <index>" in buf.getvalue() and "Copy citekey" in buf.getvalue())
+PY
+)"
+expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True "['Bok2007', 'Dr2021']" True True True True True True)"
+check "REPL nyckel/key: citekey, etiketter och felmeddelanden" "$expected" "$out"
+contains "REPL nyckel/key: --help-epilogen nämner nyckel" "nyckel <index>" \
+    "$("$PY" "$BIBBER" --help)"
+
 # --- --key-only: nycklar i stället för referenser, en per rad (#38)
 check "--key-only -1" "Dr2021" "$(run --lang sv -1 --key-only "Toleransens altare")"
 check "--key-only utan -1/-n ger bästa träff" "Dr2021" \
