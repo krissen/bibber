@@ -1931,9 +1931,14 @@ m.LANGUAGE = "sv"
 scored = dict(m._score_entries(["2015"]))
 idx = next(i for i, e in enumerate(m.bib_data.values()) if e.get("date") == "2015-05")
 print(scored[idx])
+print(m._exact_terms(idx, ["2015"]))
 PY
 )"
-check "date utan year räknas som år i poängsättningen" "100.0" "$out"
+check "date utan year räknas som år i poängsättningen" "$(printf '%s\n%s' 100.0 1)" "$out"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --no-interactive -q "Datum 2009 Senare" \
+    -q "Toleransens altare" </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "date utan year är inte osäker" "0" "$rc"
+contains "date utan year står kvar i listan" "Senare kapitel" "$(cat "$TMP/o")"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

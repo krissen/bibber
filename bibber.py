@@ -2193,7 +2193,7 @@ def _exact_terms(idx, qterms):
     n = 0
     for term in qterms:
         if term.isdigit():
-            if term == entry.get("year", ""):
+            if term == _entry_year(entry):
                 n += 1
         elif _without_diacritics(term) in combined:
             n += 1
