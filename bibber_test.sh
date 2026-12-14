@@ -1904,7 +1904,7 @@ check "--key-only utan -1/-n ger bästa träff" "Dr2021" \
 out="$(run --lang sv -q "Från huvudfilen" -q "Toleransens altare" --key-only)"
 check "--key-only i flersökning, listans ordning" "$(printf 'Delad2000\nDr2021')" "$out"
 check "--key-only går tillbaka via --keys -" \
-    "$(run --lang sv -q "Från huvudfilen" -q "Toleransens altare")" \
+    "$(printf '%s\n\n%s' "Huvud, A. (2000). *Från huvudfilen*. Förlag." "Jahnke, F. (2021). *Toleransens altare* [Doktorsavhandling, Södertörn University].")" \
     "$(printf '%s\n' "$out" | run --lang sv --keys -)"
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv --key-only -k Org2025 >/dev/null 2>"$TMP/e"; rc=$?
 check "--key-only med -k är ett fel" "2" "$rc"
