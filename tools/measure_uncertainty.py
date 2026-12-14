@@ -38,9 +38,10 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Cache i en tillfällig katalog: verktyget ska inte skriva i repot eller i
-# arbetsytans .grunt-tmp, som hör till gruntwork-flödet.
-os.environ.setdefault("BIBBER_CACHE_DIR", tempfile.mkdtemp(prefix="bibber-measure-"))
+# Cache i en tillfällig katalog som tas bort när processen avslutas: verktyget
+# ska inte skriva i repot eller arbetsytans .grunt-tmp, och inte lämna skräp.
+_CACHE = tempfile.TemporaryDirectory(prefix="bibber-measure-")
+os.environ.setdefault("BIBBER_CACHE_DIR", _CACHE.name)
 sys.path.insert(0, ROOT)
 
 import bibber

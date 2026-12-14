@@ -2243,5 +2243,11 @@ check "-q med en sökning: osäker hoppas över" "1" "$rc"
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -1 </dev/null >/dev/null 2>"$TMP/e"; rc=$?
 check "-q med -1 är ett fel" "2" "$rc"
 
+# --- H3: mätverktyget städar sin temporära katalog
+fore="$(ls -d "${TMPDIR:-/tmp}"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
+"$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/m1.bib" >/dev/null 2>&1
+efter="$(ls -d "${TMPDIR:-/tmp}"/bibber-measure-* 2>/dev/null | wc -l | tr -d ' ')"
+check "mätverktyget: temporärkatalogen städas" "$fore" "$efter"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
