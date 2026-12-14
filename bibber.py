@@ -1755,8 +1755,11 @@ def _sort_text(text):
 
 # SOU1965_36, förordet (lagen.nu, Sida 7): namn med prefixen af, van, van der,
 # von, von der o.d. placeras efter lika namn utan prefix, medan de, d', de la,
-# der o.d. räknas med i sorteringen. Bara svensk sortering; engelsk APA sorterar
-# på hela efternamnet (useprefix=true i biblatex-apa).
+# der o.d. räknas med i sorteringen. Bara svensk sortering; engelsk sortering
+# behåller prefixet: biblatex-apa sätter useprefix=true (Kime2023biblatexapa917,
+# apa.bbx rad 369), och biblatex-manualen beskriver påslaget useprefix:
+# "Ludwig van Beethoven would be cited as "van Beethoven" and alphabetized as
+# "Van Beethoven, Ludwig"" (Kime2024biblatex320, alternativet useprefix).
 _SV_PREFIX_IGNORED = ("af", "van", "von")
 # Artiklar som hör till prefixet: "van der Berg", "van den Akker", "ter Horst".
 _SV_PREFIX_ARTICLES = ("der", "den", "de", "dem", "des", "het", "ter", "ten", "zu")
