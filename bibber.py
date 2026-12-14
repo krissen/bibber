@@ -1722,10 +1722,10 @@ def _sort_text(text):
     return _without_diacritics(text)
 
 
-# SOU 1965:36, förordet s. 6: namn med prefixen af, van, van der, von, von der
-# o.d. placeras efter lika namn utan prefix, medan de, d', de la, der o.d.
-# räknas med i sorteringen. Bara svensk sortering; engelsk APA sorterar på hela
-# efternamnet (useprefix=true i biblatex-apa).
+# SOU1965_36, förordet (lagen.nu, Sida 7): namn med prefixen af, van, van der,
+# von, von der o.d. placeras efter lika namn utan prefix, medan de, d', de la,
+# der o.d. räknas med i sorteringen. Bara svensk sortering; engelsk APA sorterar
+# på hela efternamnet (useprefix=true i biblatex-apa).
 _SV_PREFIX_IGNORED = ("af", "van", "von")
 
 
