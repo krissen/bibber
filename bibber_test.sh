@@ -522,6 +522,11 @@ check "-k KEY fil.bib" "Skolverket. (2025). *Ämnesplan i religionskunskap*." "$
 out="$(run --lang sv -n1 Toleransens altare)"
 contains "-n1 sökning" "*Toleransens altare* [Doktorsavhandling, Södertörn University]." "$out"
 
+# --- En citerad sökning delas på blanksteg (#38): samma träff som separata ord
+out="$(run --lang sv -n1 "Jahnke 2021 Toleransens")"
+contains "citerad sökning delas på blanksteg" \
+    "*Toleransens altare* [Doktorsavhandling, Södertörn University]." "$out"
+
 # --- Positionella argument som delas av en flagga (#3)
 exp="*Toleransens altare* [Doktorsavhandling, Södertörn University]."
 out="$("$PY" "$BIBBER" --lang sv "$TMP/main.bib" -n1 Toleransens altare 2>/dev/null)"

@@ -1696,6 +1696,17 @@ def get_reference_by_key(citation_key, output_format="apa"):
     return get_output(key, entry, output_format)
 
 
+def _query_terms(query_parts):
+    """Delar varje sökning på blanksteg till enskilda söktermer, gemener.
+
+    En citerad sökning ("brömssen 2007 reflections") kommer in som ETT
+    argument; utan delningen blev den en enda term och träffarna
+    orelaterade (#38). Samma regel som den interaktiva shellen, som redan
+    delar på blanksteg, så citerad och oseparerad form ger samma resultat.
+    """
+    return [term for part in query_parts for term in part.lower().split()]
+
+
 def get_first_search_result(query_terms, output_format="apa"):
     """
     Kör sökning och returnerar första träffen.
@@ -1722,7 +1733,9 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
     if not query_terms:
         return None
 
-    qterms = [x.lower() for x in query_terms]
+    qterms = _query_terms(query_terms)
+    if not qterms:
+        return None
     scored = _search_and_score_entries(qterms, limit=limit)
 
     if not scored:
@@ -1786,7 +1799,7 @@ def search_entries(query):
         print("Ingen fil är laddad.")
         return
 
-    qterms = [x.lower() for x in query.split() if x.lower() != "--debug"]
+    qterms = [t for t in _query_terms([query]) if t != "--debug"]
 
     # Steg 1: Poängsätt alla (snabbt, ingen formatering)
     scored_raw = _score_entries(qterms)
@@ -2314,7 +2327,7 @@ def search_entries_compact(query, max_results=10):
     if not bib_data:
         print("Ingen fil är laddad.")
         return
-    qterms = [x.lower() for x in query.split() if x.lower() != "--debug"]
+    qterms = [t for t in _query_terms([query]) if t != "--debug"]
 
     scored = _search_and_score_entries(qterms, limit=max_results)
     last_shown_results = scored
