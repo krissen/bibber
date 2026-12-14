@@ -1731,6 +1731,14 @@ felkombination "--key-only med -f bib" "--key-only kan inte kombineras med -f bi
 felkombination "-i med --no-interactive" "-i och --no-interactive kan inte kombineras." \
     -i --no-interactive
 felkombination "-i utan terminal" "-i kräver en terminal." -i
+# H4: två celler till i matrisen
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q A -i </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i med en sökning" "2" "$rc"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv A -i </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+check "interaktion: -i med en positionell sökning" "2" "$rc"
+printf 'Org2025\n' > "$TMP/nycklar.txt"
+felkombination "--keys" "Flera sökningar (-q eller |) kan inte kombineras med -k." \
+    --keys "$TMP/nycklar.txt"
 # H2: -k (nargs="+") sväljer en efterföljande sökning; en citekey har inga blanksteg
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -k Org2025 "Jahnke 2021" >/dev/null 2>"$TMP/e"; rc=$?
 check "-k med en sökning i värdet: exit 2" "2" "$rc"
