@@ -1742,14 +1742,31 @@ def _sort_surname(surname):
     return " ".join(words)
 
 
-def _author_sort_key(entry):
-    """Författardelen av sorteringsnyckeln: en tuple av efternamn (#38).
+def _sort_name_element(raw_name):
+    """Ett namns plats i sorteringen: (efternamn, initialer).
 
-    Efternamnen tas ur _person_list, som ger samma namn som utskriften
-    (partiklar ingår, kollektiva namn står hela, 'and others' trunkeras).
-    I ett kapitel är editor bokens redaktör och räknas inte som upphovsman
-    (som _suffix_group_key). Utan författare och redaktör står titeln på
-    författarplatsen (PurdueOWLndapa7authors), utan inledande a/an/the
+    Efternamnet sorteras med _sort_surname (sv tar bort af/van/von).
+    Initialerna skiljer personer med samma efternamn: UU2026apa7reflist
+    (Uppsala universitetsbibliotek, "Cite using APA 7: Reference list"):
+    "If there are more than one author with the same surname you sort the
+    reference according to first initial." Ett klamrat gruppnamn sorteras
+    helt -- kommatecknet i {Skolverket, Sverige} klipps inte.
+    """
+    if _is_literal_name(raw_name):
+        return (_sort_text(safe_latex_to_text(raw_name).strip()), "")
+    parts, _jr = _parse_name(raw_name)
+    surname = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
+    return (_sort_text(_sort_surname(surname)), _sort_text(_initials(parts.first)))
+
+
+def _author_sort_key(entry):
+    """Författardelen av sorteringsnyckeln: en tuple av (efternamn, initialer).
+
+    Namnen tas ur BibTeX:s namnregler (_parse_name), så partiklar ingår i
+    efternamnet och kollektiva namn sorteras hela. I ett kapitel är editor
+    bokens redaktör och räknas inte som upphovsman (som _suffix_group_key).
+    Utan författare och redaktör står titeln på författarplatsen
+    (PurdueOWLndapa7authors), utan inledande a/an/the
     (McAdoo2022apaalphabetize).
     """
     entrytype = entry.get("entrytype", "").lower()
@@ -1759,14 +1776,9 @@ def _author_sort_key(entry):
     if not raw.strip():
         title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
         title = safe_latex_to_text(title).replace("{", "").replace("}", "")
-        return (_sort_text(_suffix_title_key(title)),)
-    names = []
-    etal = _labels()["etal"]
-    for name in _person_list(raw):
-        if name == etal or "..." in name:
-            break
-        names.append(_sort_text(_sort_surname(name.split(",")[0].strip())))
-    return tuple(names)
+        return ((_sort_text(_suffix_title_key(title)), ""),)
+    raw_names, _has_others = _name_list(raw)
+    return tuple(_sort_name_element(name) for name in raw_names)
 
 
 def _reference_sort_key(entry):

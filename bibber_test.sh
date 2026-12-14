@@ -1770,8 +1770,11 @@ cases = [
     ("z", {"entrytype": "book", "author": "Zorn, Zeb"}),
     ("ü", {"entrytype": "book", "author": "Übel, Ulla"}),
     ("org", {"entrytype": "book", "author": "{Skolverket}"}),
+    ("grupp", {"entrytype": "book", "author": "{Skolverket, Sverige}"}),
     ("uå", {"entrytype": "book", "title": "The Alpha book"}),
     ("en", {"entrytype": "book", "author": "Doe, Jane"}),
+    ("smithj", {"entrytype": "book", "author": "Smith, John"}),
+    ("smitha", {"entrytype": "book", "author": "Smith, Anna"}),
     ("flera", {"entrytype": "book", "author": "Doe, Jane and Roe, Rick"}),
 ]
 for lang in ("sv", "en"):
@@ -1782,11 +1785,11 @@ for lang in ("sv", "en"):
 PY
 )"
 expected="$(cat <<'EOF'
-sv partikel=('beethoven',) de=('de la cruz',) å=('^0sberg',) ö=('^3berg',) z=('zorn',) ü=('ybel',) org=('skolverket',) uå=('alpha book',) en=('doe',) flera=('doe', 'roe')
-en partikel=('von beethoven',) de=('de la cruz',) å=('asberg',) ö=('oberg',) z=('zorn',) ü=('ubel',) org=('skolverket',) uå=('alpha book',) en=('doe',) flera=('doe', 'roe')
+sv partikel=(('beethoven', 'l.'),) de=(('de la cruz', 'j.'),) å=(('^0sberg', 'a.'),) ö=(('^3berg', 'o.'),) z=(('zorn', 'z.'),) ü=(('ybel', 'u.'),) org=(('skolverket', ''),) grupp=(('skolverket, sverige', ''),) uå=(('alpha book', ''),) en=(('doe', 'j.'),) smithj=(('smith', 'j.'),) smitha=(('smith', 'a.'),) flera=(('doe', 'j.'), ('roe', 'r.'))
+en partikel=(('von beethoven', 'l.'),) de=(('de la cruz', 'j.'),) å=(('asberg', 'a.'),) ö=(('oberg', 'o.'),) z=(('zorn', 'z.'),) ü=(('ubel', 'u.'),) org=(('skolverket', ''),) grupp=(('skolverket, sverige', ''),) uå=(('alpha book', ''),) en=(('doe', 'j.'),) smithj=(('smith', 'j.'),) smitha=(('smith', 'a.'),) flera=(('doe', 'j.'), ('roe', 'r.'))
 EOF
 )"
-check "sortering: partiklar och diakriter sv/en" "$expected" "$out"
+check "sortering: partiklar, diakriter och personer sv/en" "$expected" "$out"
 
 # --- Kompaktvyn visar nyckeln, och den överlever trunkering (#38)
 out="$("$PY" - "$BIBBER" <<'PY'
