@@ -922,7 +922,7 @@ def _name_list(raw):
     """BibTeX-namnlista → (namn, trunkerad).
 
     Nyckelordet 'and others' sist i listan trunkerar den (biblatex-manualen,
-    Kime2024biblatex320, avsnitt 2.3.3); det är alltså ingen person."""
+    Kime2024biblatex320, avsnitt 2.2.1); det är alltså ingen person."""
     names = _split_names(raw)
     if names and names[-1].strip().casefold() == "others":
         return names[:-1], True
@@ -979,7 +979,7 @@ def _is_suffix_word(text):
 
 def _parse_name(name):
     """Namn → (delar, suffix) enligt BibTeX:s namnregler (Kime2024biblatex320,
-    avsnitt 2.3.3).
+    avsnitt 2.2.1).
 
     Reglerna lägger allt efter första kommat i förnamnsdelen när suffixet
     skrivs sist ('Jane Doe, Jr' → förnamn 'Jr'), så ett avslutande kommalett
@@ -1057,9 +1057,11 @@ def _initials(given):
 def _apa_truncate(names):
     """19 namn, '…' och det sista när listan har fler än 20 (APA 7).
 
-    Kime2024biblatex320, avsnitt 2.3.3: 'and others' trunkerar listan. Samma
-    trunkering används av utskriften (_person_list) och av sorteringen, så att
-    två verk med samma utskrivna författarled också har samma sorteringsnamn.
+    PurdueOWLndapa7authors ("MORE THAN TWENTY AUTHORS"): 19 namn, en ellips
+    och det sista namnet. 'and others' kan redan ha trunkerat listan i
+    .bib-filen (Kime2024biblatex320, avsnitt 2.2.1). Samma trunkering används
+    av utskriften (_person_list) och av sorteringen, så att två verk med samma
+    utskrivna författarled också har samma sorteringsnamn.
     """
     return names[:19] + ["..."] + [names[-1]] if len(names) > 20 else names
 
@@ -1068,7 +1070,7 @@ def _person_list(raw, given_first=False):
     """BibTeX-namnlista → APA-namn. Över 20 namn: 19, '...', sista.
 
     Namnen delas enligt BibTeX:s namnregler (Kime2024biblatex320, avsnitt
-    2.3.3: given name, namnprefix/von, familjenamn och suffix): utan komma
+    2.2.1: given name, namnprefix/von, familjenamn och suffix): utan komma
     är sista ordet efternamnet och ord med liten begynnelsebokstav före det
     ('von', 'van der', 'de') hör till efternamnet; med komma är det
     'Efternamn, Förnamn' eller 'Efternamn, Jr, Förnamn'. Suffixet ställs
@@ -2144,7 +2146,7 @@ def search_entries(query):
 # -------------------------------------------------
 def parse_authors_for_compact(entry,semicolon=True):
     """Kortform för listvyn: 'Efternamn I', med samma BibTeX-namntolkning
-    som _person_list (Kime2024biblatex320, avsnitt 2.3.3); 'and others' blir et al."""
+    som _person_list (Kime2024biblatex320, avsnitt 2.2.1); 'and others' blir et al."""
     raw= entry.get("author","") or entry.get("editor","")
     raw_names, has_others= _name_list(raw)
     out=[]
@@ -3275,7 +3277,7 @@ def show_popup(title_text, body_text):
 # -------------------------------------------------
 # Reglerna nedan pekar ut namn som sannolikt är fel skrivna; de ändrar inget.
 # Källor: BibTeX:s namnregler och klamrade gruppnamn (Kime2024biblatex320,
-# avsnitt 2.3.3), gruppförfattare (APA2025elementslist) och suffix
+# avsnitt 2.2.1), gruppförfattare (APA2025elementslist) och suffix
 # (Alexander2026apasuffix). Organisationslistan är bibbers egen heuristik, inte
 # en del av någon standard: den är en sluten lista och matchas
 # skiftlägeskänsligt, så att 'HE' träffas men inte personnamnet 'He'.
@@ -3376,7 +3378,7 @@ def _weak_org_signal(name, weak, given, segs):
 
     Egen heuristik: ett starkt ord till, ett bindeord (of/for/and/&), en versal
     akronym på minst två bokstäver (utom HE), eller minst tre ord utan initial.
-    'HE' räknas bara i namn utan komma (Kime2024biblatex320, avsnitt 2.3.3:
+    'HE' räknas bara i namn utan komma (Kime2024biblatex320, avsnitt 2.2.1:
     kommaformen är 'Efternamn, Förnamn')."""
     toks = _lint_tokens(name)
     if any(t in _ORG_STRONG for t in toks):
