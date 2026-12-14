@@ -1785,6 +1785,13 @@ cases = [
     ("ü", {"entrytype": "book", "author": "Übel, Ulla"}),
     ("vdb", {"entrytype": "book", "author": "van den Berg, Jan"}),
     ("thegrupp", {"entrytype": "book", "author": "{The Smithsonian}"}),
+    ("ő", {"entrytype": "book", "author": "Őry, Ottó"}),
+    ("ę", {"entrytype": "book", "author": "Ęcki, Ewa"}),
+    ("ô", {"entrytype": "book", "author": "Ôberg, Ola"}),
+    ("ű", {"entrytype": "book", "author": "Űbel, Ulla"}),
+    ("đ", {"entrytype": "book", "author": "Đukić, Davor"}),
+    ("þ", {"entrytype": "book", "author": "Þorvaldsson, Þór"}),
+    ("ł", {"entrytype": "book", "author": "Łukasiewicz, Jan"}),
     ("ø", {"entrytype": "book", "author": "Øberg, Ole"}),
     ("æ", {"entrytype": "book", "author": "Æbeltoft, Bo"}),
     ("œ", {"entrytype": "book", "author": "Œuvre, Carl"}),
@@ -1804,8 +1811,8 @@ for lang in ("sv", "en"):
 PY
 )"
 expected="$(cat <<'EOF'
-sv partikel=(('beethoven', 1, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('^0sberg', 0, 'a.', ''),) ö=(('^3berg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ybel', 0, 'u.', ''),) vdb=(('berg', 1, 'j.', ''),) thegrupp=(('smithsonian', 0, '', ''),) ø=(('^4berg', 0, 'o.', ''),) æ=(('^2beltoft', 0, 'b.', ''),) œ=(('^5uvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
-en partikel=(('von beethoven', 0, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('asberg', 0, 'a.', ''),) ö=(('oberg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ubel', 0, 'u.', ''),) vdb=(('van den berg', 0, 'j.', ''),) thegrupp=(('smithsonian', 0, '', ''),) ø=(('oberg', 0, 'o.', ''),) æ=(('aebeltoft', 0, 'b.', ''),) œ=(('oeuvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
+sv partikel=(('beethoven', 1, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('^0sberg', 0, 'a.', ''),) ö=(('^4berg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ybel', 0, 'u.', ''),) vdb=(('berg', 1, 'j.', ''),) thegrupp=(('smithsonian', 0, '', ''),) ő=(('^6ry', 0, 'o.', ''),) ę=(('^3cki', 0, 'e.', ''),) ô=(('^8berg', 0, 'o.', ''),) ű=(('ybel', 0, 'u.', ''),) đ=(('dukic', 0, 'd.', ''),) þ=(('torvaldsson', 0, 't.', ''),) ł=(('łukasiewicz', 0, 'j.', ''),) ø=(('^5berg', 0, 'o.', ''),) æ=(('^2beltoft', 0, 'b.', ''),) œ=(('^7uvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
+en partikel=(('von beethoven', 0, 'l.', ''),) de=(('de la cruz', 0, 'j.', ''),) å=(('asberg', 0, 'a.', ''),) ö=(('oberg', 0, 'o.', ''),) z=(('zorn', 0, 'z.', ''),) ü=(('ubel', 0, 'u.', ''),) vdb=(('van den berg', 0, 'j.', ''),) thegrupp=(('smithsonian', 0, '', ''),) ő=(('ory', 0, 'o.', ''),) ę=(('ecki', 0, 'e.', ''),) ô=(('oberg', 0, 'o.', ''),) ű=(('ubel', 0, 'u.', ''),) đ=(('đukic', 0, 'd.', ''),) þ=(('þorvaldsson', 0, 'þ.', ''),) ł=(('łukasiewicz', 0, 'j.', ''),) ø=(('oberg', 0, 'o.', ''),) æ=(('aebeltoft', 0, 'b.', ''),) œ=(('oeuvre', 0, 'c.', ''),) org=(('skolverket', 0, '', ''),) grupp=(('skolverket, sverige', 0, '', ''),) uå=(('alpha book', 0, '', ''),) en=(('doe', 0, 'j.', ''),) smithj=(('smith', 0, 'j.', ''),) smitha=(('smith', 0, 'a.', ''),) flera=(('doe', 0, 'j.', ''), ('roe', 0, 'r.', ''))
 EOF
 )"
 check "sortering: partiklar, diakriter och personer sv/en" "$expected" "$out"

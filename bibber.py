@@ -1718,10 +1718,13 @@ def year_suffixes(found):
 
 # Svensk kollation efter CLDR2026collationsv
 # (https://www.unicode.org/cldr/charts/latest/collation/sv.html):
-# å ä æ ö ø œ står efter z, i den ordningen, och ü hör till y-gruppen.
-# Märket \u007f sorterar efter alla vanliga tecken, så "märke + siffra" ger
-# sidans ordning utan att krocka med någon bokstav.
-_SV_AFTER_Z = {"å": 0, "ä": 1, "æ": 2, "ö": 3, "ø": 4, "œ": 5}
+# å ä æ ę ö ø ő œ ô står efter z, i den ordningen, och ü och ű hör till
+# y-gruppen, đ och ð till d, þ till t. Diagrammet visar inte styrkeskillnader,
+# så bara ordningen avbildas. ł nämns inte i diagrammet och behandlas som i en
+# (ovikt). Märket \u007f sorterar efter alla vanliga tecken, så "märke +
+# siffra" ger sidans ordning utan att krocka med någon bokstav.
+_SV_AFTER_Z = {"å": 0, "ä": 1, "æ": 2, "ę": 3, "ö": 4, "ø": 5, "ő": 6, "œ": 7, "ô": 8}
+_SV_TO_BASE = {"ü": "y", "ű": "y", "đ": "d", "ð": "d", "þ": "t"}
 _SV_MARK = "\u007f"
 
 # UTS2026uca: æ sorteras som ae ("the basis for establishing a primary
@@ -1746,7 +1749,7 @@ def _sort_text(text):
     """
     text = unicodedata.normalize("NFC", text.casefold())
     if LANGUAGE == "sv":
-        text = text.replace("ü", "y")
+        text = "".join(_SV_TO_BASE.get(c, c) for c in text)
         text = "".join(_SV_MARK + str(_SV_AFTER_Z[c]) if c in _SV_AFTER_Z else c
                        for c in text)
     else:
