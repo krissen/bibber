@@ -1708,6 +1708,30 @@ contains "flersökning: felmeddelandet" "kan inte användas med flera sökningar
 check "flersökning: -q med -k är ett fel" "2" "$rc"
 contains "flersökning: -q/-k-meddelandet" "-q kan inte kombineras med -k." "$(cat "$TMP/e")"
 
+# --- Varje felkombination gäller för båda sökformsätten: -q och positionell |
+felkombination() { # namn, förväntat meddelande, flaggor...
+    local name="$1" msg="$2"; shift 2
+    local sokning rc
+    for sokning in "-q A -q B" "A | B"; do
+        # sökningen står först: -k med nargs="+" sväljer annars resten
+        # shellcheck disable=SC2086
+        "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv $sokning "$@" \
+            </dev/null >/dev/null 2>"$TMP/e"; rc=$?
+        check "matris $name [$sokning]: exit 2" "2" "$rc"
+        contains "matris $name [$sokning]: meddelande" "$msg" "$(cat "$TMP/e")"
+    done
+}
+felkombination "-1" "kan inte användas med flera sökningar" -1
+felkombination "-n" "kan inte användas med flera sökningar" -n 2
+felkombination "-k" "-q kan inte kombineras med -k." -k Org2025
+felkombination "--key-only med -k" "--key-only kan inte kombineras med -k." \
+    --key-only -k Org2025
+felkombination "--key-only med -f bib" "--key-only kan inte kombineras med -f bib." \
+    --key-only -f bib
+felkombination "-i med --no-interactive" "-i och --no-interactive kan inte kombineras." \
+    -i --no-interactive
+felkombination "-i utan terminal" "-i kräver en terminal." -i
+
 # --- Osäker sökning utan TTY: hoppas över med varning, exitkod 1
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Skolverket 2025 Läroplan" \
     -q "Toleransens altare" </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?

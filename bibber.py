@@ -3391,11 +3391,6 @@ def main():
                 print("The key file contained no keys.", file=sys.stderr)
             sys.exit(1)
     args.key = keys or None
-
-    if args.key and args.queries:
-        print(_msg("-q kan inte kombineras med -k.",
-                   "-q cannot be combined with -k."), file=sys.stderr)
-        sys.exit(2)
     if args.key_only and args.key:
         print(_msg("--key-only kan inte kombineras med -k.",
                    "--key-only cannot be combined with -k."), file=sys.stderr)
@@ -3458,6 +3453,12 @@ def main():
         query_parts.append(" ".join(args.query))
     queries = _split_queries(query_parts)
     multi_query = len(queries) > 1
+    # -k/--keys gäller en nyckellista, inte sökningar; flersökning kan komma
+    # både från -q och från |, så kontrollen sker efter delningen.
+    if args.key and (args.queries or multi_query):
+        print(_msg("-q kan inte kombineras med -k.",
+                   "-q cannot be combined with -k."), file=sys.stderr)
+        sys.exit(2)
     if multi_query and (args.one or args.num is not None):
         print(_msg("-1/-n kan inte användas med flera sökningar; varje sökning ger sin bästa träff.",
                    "-1/-n cannot be used with several queries; each query gives its best hit."),
