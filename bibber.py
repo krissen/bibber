@@ -2175,10 +2175,10 @@ def _uncertain(qterms, scored):
 
     Osäkert när toppen inte matchar alla termer exakt, eller när tvåan har
     samma poäng som toppen: då avgör tiebreak (år), inte poängen. Mätt mot
-    kallor.bib (2941 poster, 183 sökningar, tools/measure_uncertainty.py):
-    regeln fångade alla 23 felaktiga toppar med 0 falska larm och 0 missar.
-    En marginalregel (< 10 poäng eller >= 90 % av toppen) gav samma
-    fångster men 10 falska larm.
+    kallor.bib med tools/measure_uncertainty.py (hela biblioteket, hundratals
+    sökningar): regeln fångade alla felaktiga toppar med 0 falska larm och 0
+    missar. En marginalregel (< 10 poäng eller >= 90 % av toppen) gav samma
+    fångster men flera falska larm.
     """
     top_idx, top_score = scored[0]
     second = scored[1][1] if len(scored) > 1 else 0.0
