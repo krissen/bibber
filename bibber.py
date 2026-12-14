@@ -1643,6 +1643,17 @@ def _suffix_title_key(title):
     return re.sub(r"^(?:an|a|the)\s+", "", key, count=1)
 
 
+def _title_sort_key(title):
+    """Titelns sorteringsform: inledande a/an/the bort (McAdoo2022apaalphabetize)
+    och språkkollation (_sort_text).
+
+    Ett ställe för alla titeljämförelser: referenslistans ordning,
+    årssuffixens bokstäver (också i -k-listor) och titeln på
+    författarplatsen för verk utan upphovsman.
+    """
+    return _sort_text(_suffix_title_key(title))
+
+
 def _suffix_sort_key(entry):
     """Ordning inom en grupp: mer specifikt datum, sedan titel.
 
@@ -1669,7 +1680,7 @@ def _suffix_sort_key(entry):
                 specific = f"{year}-{month:02d}"
     title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
     title = safe_latex_to_text(title).replace("{", "").replace("}", "")
-    return (bool(specific), specific, _suffix_title_key(title))
+    return (bool(specific), specific, _title_sort_key(title))
 
 
 def year_suffixes(found):
@@ -1831,8 +1842,8 @@ def _author_sort_key(entry):
     if not raw.strip():
         title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
         title = safe_latex_to_text(title).replace("{", "").replace("}", "")
-        key = _suffix_title_key(title)
-        return (((_sort_text(key), 0, "", ""),), 0, 0, _sort_text(key), key)
+        key = _title_sort_key(title)
+        return (((key, 0, "", ""),), 0, 0, key, title)
     raw_names, has_others = _name_list(raw)
     # Samma trunkering som _person_list skriver ut (19, '…', sista): annars
     # kunde två verk med samma led få olika namnnycklar och splittras.

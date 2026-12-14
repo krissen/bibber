@@ -2029,6 +2029,13 @@ cat > "$TMP/matris.bib" <<'EOF'
 @book{MidAnna2010, author = {Smith, Anna}, title = {Qqq qanna}, year = {2010}}
 @book{MidGrupp2010, author = {{Skolverket}}, title = {Qqq qgrupp}, year = {2010}}
 @book{MidTitel2010, title = {Qqq qtitel}, year = {2010}}
+@book{TitA, author = {Tore, Tove}, title = {Ångest zqxt1}, year = {2020}}
+@book{TitB, author = {Tore, Tove}, title = {Zebra zqxt2}, year = {2020}}
+@book{TitC, author = {Tore, Tove}, title = {Éclair zqxt3}, year = {2020}}
+@book{TitD, author = {Tore, Tove}, title = {Apple zqxt4}, year = {2020}}
+@book{TitUtanA, title = {Ångest zqxt5}, year = {2020}}
+@book{TitUtanB, title = {Zebra zqxt6}, year = {2020}}
+@book{TitUtanC, title = {Apple zqxt7}, year = {2020}}
 EOF
 mrun() { "$PY" "$BIBBER" -b "$TMP/matris.bib" "$@" 2>/dev/null; }
 suffix_ok() { # referensrader -> ok om suffixraderna (a, b, ...) ligger intill i ordning
@@ -2039,14 +2046,16 @@ suffix_ok() { # referensrader -> ok om suffixraderna (a, b, ...) ligger intill i
     }
     END { print (fel || n < 2) ? "fel" : "ok" }'
 }
+matris_cell_sprak() { # språk, namn, förväntade nycklar, sökningar...
+    local lang="$1" form="$2" expected="$3"; shift 3
+    check "matris $lang $form: listan" "$expected" \
+        "$(mrun --lang "$lang" --key-only "$@")"
+    check "matris $lang $form: suffixen intill i ordning" "ok" \
+        "$(mrun --lang "$lang" "$@" | suffix_ok)"
+}
 matris_cell() { # namn, förväntade nycklar, sökningar...
-    local form="$1" expected="$2" lang; shift 2
-    for lang in sv en; do
-        check "matris $lang $form: listan" "$expected" \
-            "$(mrun --lang "$lang" --key-only "$@")"
-        check "matris $lang $form: suffixen intill i ordning" "ok" \
-            "$(mrun --lang "$lang" "$@" | suffix_ok)"
-    done
+    matris_cell_sprak sv "$@"
+    matris_cell_sprak en "$@"
 }
 matris_cell ensam "$(printf 'MidAaa\nMidEnsam\nMidCcc')" -q Aaa -q "Bbb qensam" -q Ccc
 matris_cell medförfattare "$(printf 'MidAaa\nMidCcc\nMidMed')" -q Aaa -q "Bbb qmed" -q Ccc
@@ -2086,6 +2095,16 @@ matris_cell "år:grupp" "$(printf 'MidGrupp2010\nAr2005\nAr2020a\nAr2020b')" \
     -q Ppp -q "Qqq qgrupp" -q "Sss xxx" -q "Sss yyy"
 matris_cell "år:titel" "$(printf 'MidTitel2010\nAr2005\nAr2020a\nAr2020b')" \
     -q Ppp -q "Qqq qtitel" -q "Sss xxx" -q "Sss yyy"
+# Titelordningen går genom språkkollationen, också för suffixbokstäverna:
+# en räknar Å som A, sv lägger Å efter Z.
+matris_cell_sprak sv "titel" "$(printf 'TitD\nTitC\nTitB\nTitA')" \
+    -q zqxt1 -q zqxt2 -q zqxt3 -q zqxt4
+matris_cell_sprak en "titel" "$(printf 'TitA\nTitD\nTitC\nTitB')" \
+    -q zqxt1 -q zqxt2 -q zqxt3 -q zqxt4
+check "titel på författarplatsen, sv" "$(printf 'TitUtanC\nTitUtanB\nTitUtanA')" \
+    "$(mrun --lang sv --key-only -q zqxt5 -q zqxt6 -q zqxt7)"
+check "titel på författarplatsen, en" "$(printf 'TitUtanA\nTitUtanC\nTitUtanB')" \
+    "$(mrun --lang en --key-only -q zqxt5 -q zqxt6 -q zqxt7)"
 
 # --- H1: sorteringen och ledet använder samma trunkerade namnlista (21 författare)
 gemensam=""
