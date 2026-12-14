@@ -1919,6 +1919,44 @@ check "debug: -d blandar inte in sig i --key-only" "Dr2021" \
 contains "debug: utskriften går till stderr" "[DEBUG]" "$(cat "$TMP/e")"
 lacks "debug: inget debug i stdout" "[DEBUG]" "$(cat "$TMP/o")"
 
+# --- D3: hela listan, en cell per ordningsregel och språk
+cat > "$TMP/sort.bib" <<'EOF'
+@book{SortUtan, author = {Åberg, Anna}, title = {Zqxa1}}
+@book{SortDatum, author = {Åberg, Anna}, title = {Zqxa2}, year = {1999}}
+@book{SortEnsam, author = {Doe, Jane}, title = {Zqxa3}, year = {2000}}
+@book{SortFlera, author = {Doe, Jane and Roe, Rick}, title = {Zqxa4}, year = {1999}}
+@book{SortAndra, author = {Doe, Jane and Aaa, Bo}, title = {Zqxa5}, year = {2001}}
+@book{SortAn, author = {Ek, Erik}, title = {An apple Zqxan}, year = {2000}}
+@book{SortThe, author = {Ek, Erik}, title = {The zebra Zqxthe}, year = {2001}}
+@book{SortGrupp, author = {{Skolverket}}, title = {Zqxg}, year = {2000}}
+@book{SortTitel, title = {Beta utan författare Zqxbeta}, year = {2000}}
+@book{SortBrom, author = {Brömssen, Kerstin}, title = {Zqxbrom}, year = {2005}}
+@book{SortVon, author = {von Brömssen, Kerstin}, title = {Zqxvon}, year = {2010}}
+@book{SortÅ, author = {Åsberg, Anna}, title = {Zqxå}, year = {2000}}
+@book{SortÖ, author = {Öberg, Olle}, title = {Zqxö}, year = {2000}}
+@book{SortZ, author = {Zorn, Zeb}, title = {Zqxz}, year = {2000}}
+@book{SortSmithA, author = {Smith, Anna}, title = {Zqxsa}, year = {2020}}
+@book{SortSmithJ1, author = {Smith, John}, title = {Alfa Zqxsj1}, year = {2020}}
+@book{SortSmithJ2, author = {Smith, John}, title = {Beta Zqxsj2}, year = {2020}}
+EOF
+srun() { "$PY" "$BIBBER" -b "$TMP/sort.bib" "$@" 2>/dev/null; }
+sortqueries=(-q zqxa1 -q zqxa2 -q zqxa3 -q zqxa4 -q zqxa5 -q zqxan -q zqxthe
+             -q zqxg -q zqxbeta -q zqxbrom -q zqxvon -q zqxå -q zqxö -q zqxz
+             -q zqxsa -q zqxsj1 -q zqxsj2)
+check "sortering: hela listan, sv" \
+    "$(printf '%s\n' SortTitel SortBrom SortVon SortEnsam SortAndra SortFlera \
+        SortAn SortThe SortGrupp SortSmithA SortSmithJ1 SortSmithJ2 SortZ \
+        SortUtan SortDatum SortÅ SortÖ)" \
+    "$(srun --lang sv --key-only "${sortqueries[@]}")"
+check "sortering: hela listan, en" \
+    "$(printf '%s\n' SortUtan SortDatum SortÅ SortTitel SortBrom SortEnsam \
+        SortAndra SortFlera SortAn SortThe SortÖ SortGrupp SortSmithA \
+        SortSmithJ1 SortSmithJ2 SortVon SortZ)" \
+    "$(srun --lang en --key-only "${sortqueries[@]}")"
+contains "sortering: årssuffixen hänger ihop" "Smith, J. (2020a). *Alfa Zqxsj1*." \
+    "$(srun --lang en -q zqxsj1 -q zqxsj2)"
+contains "sortering: årssuffixen hänger ihop, b" "Smith, J. (2020b). *Beta Zqxsj2*." \
+    "$(srun --lang en -q zqxsj2 -q zqxsj1)"
 # --- D1: året härleds ur date när year saknas, både i poängsättning och exakthet
 cat > "$TMP/dateonly.bib" <<'EOF'
 @book{DateOnly, author = {Datum, Dan}, title = {Endast datum}, date = {2015-05}}
