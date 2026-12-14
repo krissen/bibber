@@ -3129,7 +3129,6 @@ def interactive_result_view_compact(results, query_terms):
         Återställ till originalresultat om ingen dialogruta är öppen.
         """
         global last_shown_results
-        nonlocal selected_row
         if not floats:
             debug_log("Backspace trycktes: återställer resultat.")
             last_shown_results = results

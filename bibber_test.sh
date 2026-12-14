@@ -2333,7 +2333,10 @@ check "listvyns filter: nyckelkolumnen" "$(printf '2\n1')" "$out"
 # bara copy_to_clipboard ersätts (med en lista). Application och TextArea
 # wrappas bara för att observera: appen som ska avslutas och
 # dialogrutorna vars texter läses. Objekten är de riktiga.
-out="$("$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
+# Ett häng i vyn ska bli en FAIL-rad, inte ett tyst stopp: tidsgräns om timeout finns.
+timeout_cmd=""
+command -v timeout >/dev/null 2>&1 && timeout_cmd="timeout 60"
+out="$($timeout_cmd "$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'
 import importlib.machinery, importlib.util, sys, threading, time
 loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
 spec = importlib.util.spec_from_loader("bibber", loader)
@@ -2406,9 +2409,13 @@ c, t = run(["/", "k"])
 print(c == [] and t == ["k"])
 print(run(["/", "b", "o", "k", "\r", "k"])[0] == ["Bok2007"])
 print(run(["/", "b", "o", "k", "\r", "\r"])[0] == ["Bakker, C., & Heimbrock, H.-G. (Red.). (2007). *Researching RE teachers: RE teachers as researchers*. Waxmann. https://doi.org/10.1000/bok"])
+print(run(["/", "b", "o", "k", "\r", "\x1b[B", "k"])[0] == ["Bok2007"])
+c, t = run(["/", "b", "o", "k", "\r", "\x7f", "k"])
+print(c == ["Dr2021"]
+      and [r["key"] for r in m.last_shown_results] == ["Dr2021", "Bok2007"])
 PY
 )"
-expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True)"
+expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True True True)"
 check "listvyn: k nyckel, Enter referens, pil ned, k i filtret text, filtrerad kopiering" "$expected" "$out"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
