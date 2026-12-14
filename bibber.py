@@ -1790,7 +1790,9 @@ def _sort_name_element(raw_name):
     inte.
     """
     if _is_literal_name(raw_name):
-        return (_sort_text(safe_latex_to_text(raw_name).strip()), 0, "", "")
+        # Ett gruppnamn sorteras som en titel: McAdoo2022apaalphabetize gäller
+        # också författarnamn ("The Smithsonian" alfabetiseras under S).
+        return (_title_sort_key(safe_latex_to_text(raw_name).strip()), 0, "", "")
     parts, jr = _parse_name(raw_name)
     surname = " ".join(safe_latex_to_text(p).strip() for p in parts.von + parts.last)
     stripped = _sort_surname(surname)
