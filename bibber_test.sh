@@ -1731,6 +1731,12 @@ felkombination "--key-only med -f bib" "--key-only kan inte kombineras med -f bi
 felkombination "-i med --no-interactive" "-i och --no-interactive kan inte kombineras." \
     -i --no-interactive
 felkombination "-i utan terminal" "-i kräver en terminal." -i
+# H2: -k (nargs="+") sväljer en efterföljande sökning; en citekey har inga blanksteg
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -k Org2025 "Jahnke 2021" >/dev/null 2>"$TMP/e"; rc=$?
+check "-k med en sökning i värdet: exit 2" "2" "$rc"
+contains "-k med en sökning i värdet: ledtråd" "ser ut som en sökning" "$(cat "$TMP/e")"
+"$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -k Org2025 "A | B" >/dev/null 2>"$TMP/e"; rc=$?
+check "-k med | i värdet: exit 2" "2" "$rc"
 
 # --- Osäker sökning utan TTY: hoppas över med varning, exitkod 1
 "$PY" "$BIBBER" -b "$TMP/main.bib" --lang sv -q "Skolverket 2025 Läroplan" \

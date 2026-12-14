@@ -3437,6 +3437,16 @@ def main():
         # .bib-fil (bibber -k KEY fil.bib); lägg den tillbaka bland query.
         if k.lower().endswith(".bib") and os.path.isfile(os.path.expanduser(k)):
             args.query.append(os.path.expanduser(k))
+        elif re.search(r"[\s|]", k):
+            # En citekey har aldrig blanksteg eller '|': värdet är en sökning
+            # som -k (nargs="+") svalde.
+            print(_msg(
+                f"-k-värdet '{k}' ser ut som en sökning; en citekey har inga "
+                "blanksteg eller '|'. Skriv sökningen före -k, eller använd -q.",
+                f"The -k value '{k}' looks like a query; a citekey has no "
+                "whitespace or '|'. Put the query before -k, or use -q."),
+                file=sys.stderr)
+            sys.exit(2)
         else:
             keys.append(k)
     if args.keys:
