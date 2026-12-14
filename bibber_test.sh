@@ -1893,10 +1893,16 @@ print(pick(lambda: next(seq)))
 def eof():
     raise EOFError
 print(pick(eof))
+def kb():
+    raise KeyboardInterrupt
+try:
+    pick(kb)
+except KeyboardInterrupt:
+    print("avbruten")
 PY
 )"
-expected="$(printf '%s\n%s\n%s\n%s\n%s' K1 None None K0 None)"
-check "väljaren: val, överhopp och omläsning" "$expected" "$out"
+expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s' K1 None None K0 None avbruten)"
+check "väljaren: val, överhopp, omläsning, EOF och Ctrl-C" "$expected" "$out"
 
 # --- Väljaren kopplad till flersökningen (can_ask utan TTY, injicerad ask)
 out="$("$PY" - "$BIBBER" "$TMP/main.bib" <<'PY'

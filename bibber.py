@@ -2772,7 +2772,8 @@ def pick_candidate(query, candidates, ask=None, number=None, total=None):
         print(prompt, end="", file=sys.stderr)
         try:
             answer = ask().strip().casefold()
-        except (EOFError, KeyboardInterrupt):
+        except EOFError:
+            # Ctrl-C bryter hela körningen (exit 130 i main), bara EOF hoppar över.
             print(file=sys.stderr)
             return None
         if answer in ("", "s"):
