@@ -98,10 +98,10 @@ def _rules():
         return bibber._uncertain(qterms, top2)
 
     def margin10(qterms, top2):
-        return not_all_exact(qterms, top2) or top2[0][1] - top2[1][1] < 10
+        return not_all_exact(qterms, top2) or top2[0][1] - _second(top2) < 10
 
     def relative90(qterms, top2):
-        return not_all_exact(qterms, top2) or top2[1][1] >= 0.9 * top2[0][1]
+        return not_all_exact(qterms, top2) or _second(top2) >= 0.9 * top2[0][1]
 
     return [
         ("A: bara icke-exakt, ovikt", all_exact_unfolded),
@@ -123,7 +123,8 @@ def _construct_queries():
             continue
         first = author.split(" and ")[0]
         surname = first.split(",")[0].strip()
-        surname = surname.strip("{}").split()[-1] if surname else ""
+        words = surname.strip("{}").split()
+        surname = words[-1] if words else ""
         words = [w.strip("{}.,:;?!") for w in title.split()]
         word = next((w for w in words if len(w) > 4), "")
         if surname and word:
@@ -138,14 +139,25 @@ def _construct_queries():
     return out
 
 
+def _second(top2):
+    """Andra träffens poäng, eller 0.0 när sökningen bara har en träff."""
+    return top2[1][1] if len(top2) > 1 else 0.0
+
+
 def _measure(rows):
     keys = list(bibber.bib_data.keys())
     measured = []
     for group, q, expected in rows:
         qterms = bibber._query_terms([q])
+        if not qterms:
+            print(f"Sökningen hoppas över (inga söktermer): {q!r}")
+            continue
         scored = bibber._score_entries(qterms)
+        if not scored:
+            print(f"Sökningen hoppas över (biblioteket har inga poster): {q!r}")
+            continue
         top_idx, top_score = scored[0]
-        second_score = scored[1][1]
+        top2 = scored[:2]
         rank = None
         if expected:
             rank = next((i + 1 for i, (idx, _s) in enumerate(scored)
@@ -157,8 +169,8 @@ def _measure(rows):
             "top_key": keys[top_idx],
             "top_idx": top_idx,
             "top": top_score,
-            "second": second_score,
-            "top2": scored[:2],
+            "second": _second(top2),
+            "top2": top2,
             "exact": _exact_terms_unfolded(top_idx, qterms),
             "exact_folded": bibber._exact_terms(top_idx, qterms),
             "n_terms": len(qterms),

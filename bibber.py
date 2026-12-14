@@ -2298,7 +2298,11 @@ def _uncertain(qterms, scored):
     sökningar): regeln fångade alla felaktiga toppar med 0 falska larm och 0
     missar. En marginalregel (< 10 poäng eller >= 90 % av toppen) gav samma
     fångster men flera falska larm.
+
+    Utan träffar finns inget val: då är svaret osäkert (True), aldrig en krasch.
     """
+    if not scored:
+        return True
     top_idx, top_score = scored[0]
     second = scored[1][1] if len(scored) > 1 else 0.0
     return _exact_terms(top_idx, qterms) < len(qterms) or second >= top_score - 1e-9

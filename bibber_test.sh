@@ -2168,5 +2168,49 @@ EOF
 check "mätverktyget: liten bib utan exemplen" "0" "$rc"
 contains "mätverktyget: exemplen hoppas över" "hoppas över" "$(cat "$TMP/o")"
 
+# --- Klassfix: antaganden om bibliotekets storlek och innehåll (#9)
+# Mätverktyget: 0, 1 och 2 poster, med och utan ett av de fasta exemplen
+for n in 0 1 2; do
+    : > "$TMP/m$n.bib"
+    [ "$n" -ge 1 ] && printf '@book{Lite1, author = {Lite, Lars}, title = {Historia ett}, year = {2001}}\n' >> "$TMP/m$n.bib"
+    [ "$n" -ge 2 ] && printf '@book{Lite2, author = {Annan, Astrid}, title = {Rapport två}, year = {2002}}\n' >> "$TMP/m$n.bib"
+    "$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/m$n.bib" \
+        >"$TMP/o" 2>"$TMP/e"; rc=$?
+    check "mätverktyget: $n poster" "0" "$rc"
+    lacks "mätverktyget: $n poster kraschar inte" "Traceback" "$(cat "$TMP/e")"
+done
+printf '@book{Bromssen2007, author = {Brömssen, Kerstin}, title = {Reflections}, year = {2007}}\n' > "$TMP/mex.bib"
+"$PY" "$(dirname "$BIBBER")/tools/measure_uncertainty.py" "$TMP/mex.bib" >"$TMP/o" 2>"$TMP/e"; rc=$?
+check "mätverktyget: ett fast exempel finns" "0" "$rc"
+lacks "mätverktyget: det befintliga exemplet hoppas inte över" "Bromssen2007" \
+    "$(grep 'hoppas över' "$TMP/o")"
+contains "mätverktyget: de saknade exemplen listas" "Jahnke2021" \
+    "$(grep 'hoppas över' "$TMP/o")"
+
+# Flersökningen i bibber: 0, 1 och 2 poster
+for n in 0 1 2; do
+    case "$n" in
+        0) qs=(-q Zqx -q Zqy); vantat=1 ;;
+        1) qs=(-q Lite -q Historia); vantat=0 ;;
+        2) qs=(-q Lite -q Rapport); vantat=0 ;;
+    esac
+    "$PY" "$BIBBER" -b "$TMP/m$n.bib" --lang sv --no-interactive "${qs[@]}" \
+        </dev/null >"$TMP/o" 2>"$TMP/e"; rc=$?
+    check "flersökning: $n poster, exit" "$vantat" "$rc"
+    lacks "flersökning: $n poster kraschar inte" "Traceback" "$(cat "$TMP/e")"
+done
+out="$("$PY" - "$BIBBER" "$TMP/m1.bib" <<'PY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+spec = importlib.util.spec_from_loader("bibber", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+print(m._uncertain(["x"], []))
+m.load_bibtex([sys.argv[2]])
+print(m._uncertain(["lite"], [(0, 100.0)]))
+PY
+)"
+check "_uncertain: 0 träff osäker, 1 säker träff säker" "$(printf 'True\nFalse')" "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
