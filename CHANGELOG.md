@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.4](https://github.com/krissen/bibber/compare/v0.1.3...v0.1.4) (2026-12-14)
+
+
+### Features
+
+* **interactive:** copy the citekey of a hit ([#41](https://github.com/krissen/bibber/issues/41)) ([4afc1e5](https://github.com/krissen/bibber/commit/4afc1e585b8ba5b6888fc0828d7c2228a891c0f4))
+* **lint:** warn about suspicious names in --lint mode ([#36](https://github.com/krissen/bibber/issues/36)) ([6138b54](https://github.com/krissen/bibber/commit/6138b54e32c51ec0fe256cbc00f3ea2b3c5a867b)), refs [#33](https://github.com/krissen/bibber/issues/33)
+* **search:** build a reference list from several searches and show citekeys ([#40](https://github.com/krissen/bibber/issues/40)) ([99e3233](https://github.com/krissen/bibber/commit/99e32333a1d6863e240121679c14eeaa6c484cd2))
+
+
+### Bug Fixes
+
+* **apa:** add year suffixes for same-author same-year references ([#28](https://github.com/krissen/bibber/issues/28)) ([1b328bc](https://github.com/krissen/bibber/commit/1b328bc7c83b75ceb9e1e27098a55955f0c06d86)), refs [#30](https://github.com/krissen/bibber/issues/30)
+* **apa:** invert names written as First Last ([#32](https://github.com/krissen/bibber/issues/32)) ([9550264](https://github.com/krissen/bibber/commit/95502646a10a5db9b1b3df5cba63f1b6429bc879)), refs [#29](https://github.com/krissen/bibber/issues/29)
+* **apa:** print name suffixes and keep the author's capitalization ([#35](https://github.com/krissen/bibber/issues/35)) ([b162958](https://github.com/krissen/bibber/commit/b162958e6cafdd4403c6543b2856ed31912b1b9f)), refs [#34](https://github.com/krissen/bibber/issues/34)
+
 ## [0.1.3](https://github.com/krissen/bibber/compare/v0.1.2...v0.1.3) (2026-11-28)
 
 
