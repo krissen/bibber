@@ -2860,6 +2860,22 @@ check "US-lag: Purdues exempel" "Americans With Disabilities Act of 1990, 42 U.S
 check "US-lag: upphovet skrivs inte ut, länken sist" "Civil Rights Act of 1964, 42 U.S.C. § 2000e (1964). https://example.org/" "$(urun Rights)"
 check "US-lag: utan år, en punkt" "Civil Rights Act of 1964, 42 U.S.C. § 2000e *et seq*." "$(urun UtanAr)"
 check "US-lag: en ort är inget lagrum" "Riksdagen. *Utan nummer*." "$(urun Ort)"
+cat > "$TMP/lagordning.bib" <<'BIB'
+@legislation{LaA, author = {{U.S. Congress}}, title = {Aardvark Act zork}, year = {1964}, location = {42 U.S.C. § 1}, title_translation_sv = {Jordsvinslagen}, titleaddon = {Utdrag}}
+@report{LaR, author = {{U.S. Congress}}, title = {Alpha report zork}, year = {1964}}
+@book{LaM, author = {Miller, Bo}, title = {Boken zork}, year = {1964}}
+@legislation{LaS, author = {{Alfa myndighet}}, number = {1949:105}, title = {Tryckfrihetsförordning zork (1949:105)}, year = {1949}}
+@legislation{LaT, number = {2010:800}, title = {Alkohollag zork}, year = {2010}}
+@book{LaZ, author = {Smith, Bo}, title = {Boken zork}, year = {1964}}
+@legislation{LaU, author = {{Riksdagen}}, title = {Utan nummer zork}, year = {1990}}
+BIB
+check "lagar sorteras på det de börjar med" "Aardvark Act zork [Jordsvinslagen] [Utdrag], 42 U.S.C. § 1 (1964).
+Miller, B. (1964). *Boken zork*.
+Riksdagen. *Utan nummer zork*.
+SFS 1949:105. *Tryckfrihetsförordning zork*.
+SFS 2010:800. *Alkohollag zork*.
+Smith, B. (1964). *Boken zork*.
+U.S. Congress. (1964). *Alpha report zork*." "$("$PY" "$BIBBER" -b "$TMP/lagordning.bib" --lang sv -q 'aardvark|alpha|miller|tryckfrihetsförordning|alkohollag|smith|nummer' 2>/dev/null | sed '/^$/d')"
 check "US-lag: med nummer gäller den svenska formen" "SFS 1998:808. *Miljöbalk*." "$(urun Svensk)"
 cat > "$TMP/tecken.bib" <<'BIB'
 @misc{Tecken, author = {Ek, Bo}, year = {2020}, title = {A \S{} 1, \S 2, \S\S{} 3--4, \P{} 5, \copyright{} 6, \pounds 7 och \SS}}
