@@ -588,6 +588,8 @@ def _build_search_index(entries):
     search_index = []
     for i, e in enumerate(entries.values()):
         t = safe_latex_to_text(e.get("title", ""))
+        if e.get("entrytype", "").lower() == "periodical":
+            t += " " + _work_title(e)  # numrets titel, som referensen börjar med
         a = safe_latex_to_text(e.get("author", e.get("editor", "Unknown")))
         j = safe_latex_to_text(e.get("journaltitle", e.get("journal", e.get("booktitle", ""))))
         # NFC: sökningen normaliseras också, så NFC och NFD ger samma träff.
@@ -698,6 +700,9 @@ APA_LABELS = {
         "report_no": "{label} {number}",
         "resreport": "Forskningsrapport", "techreport": "Teknisk rapport",
         "amended": "ändrad t.o.m. {version}",
+        # Helt tidskriftsnummer (HV2026apa7artiklar, "Specifikt nummer i en
+        # tidskrift").
+        "issue": " [Tidskriftsnummer]",
         # 'and others' i BibTeX blir 'et al.'; LUB2026apa7rapporter använder
         # 'et al.' även i svensk text (texthänvisningen "Lundqvist et al.,
         # 2008"), inte 'm. fl.'.
@@ -721,6 +726,10 @@ APA_LABELS = {
         "report_no": "{label} No. {number}",
         "resreport": "Research report", "techreport": "Technical report",
         "amended": "amended up to and including {version}",
+        # Den engelska beteckningen [Special issue] (Radboud2026apa7journals)
+        # gäller bara specialnummer. Att numret är ett sådant måste posten säga
+        # (titleaddon); ett nummer med tema är inte nödvändigtvis det.
+        "issue": "",
         "etal": "et al.",
         "lint_r1": "possible organization name; brace the name",
         "lint_r2": "the surname is a lone initial and the name has no comma",
@@ -826,6 +835,20 @@ def _unbracket(raw):
     return raw[1:-1].strip()
 
 
+def _work_title(entry):
+    """Verkets egen titel: den som skrivs ut i titelledet och sorteras på.
+
+    I ett @periodical är `title` tidskriftens namn och `issuetitle` numrets
+    titel (biblatex); `issuetheme` är vyasas fält för temat. Saknas båda
+    sorteras numret på tidskriftens namn."""
+    if entry.get("entrytype", "").lower() == "periodical":
+        issue = _join_title(entry.get("issuetitle", "") or entry.get("issuetheme", ""),
+                            entry.get("issuesubtitle", ""))
+        if issue:
+            return issue
+    return _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+
+
 def _titleaddon(entry):
     """`titleaddon` som APA-beskrivning i hakparentes direkt efter titeln:
     'Smältdegel och mångkultur? [Recension av …].' (Purdue OWL, APA 7 Review).
@@ -874,6 +897,14 @@ def _page_label(pp):
     return lab["page"]
 
 
+# Ett ord som redan säger att det är en upplaga, även sammansatt ('Nyuppl.',
+# 'Jubileumsupplaga') och på norska och danska ('utgave', 'udgave', 'opplag').
+# Hela ord: 'supplement', 'expedition' och 'Revised' räknas inte.
+_EDITION_WORD = re.compile(
+    r"\b(?:\w*(?:uppl|upplag\w+|utg|utg[åa]v\w+|udg|udgav\w+|opp?l(?:ag\w*)?)|\d*(?:edition(?:en|s)?|edn?|eds))\b",
+    re.IGNORECASE)
+
+
 def _edition(raw):
     """'2' → '2 uppl.' / '2nd ed.'; fritext lämnas som den är."""
     raw = safe_latex_to_text(raw or "").strip()
@@ -886,7 +917,7 @@ def _edition(raw):
         n = int(raw)
         suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
         return f"{n}{suffix} {lab['edition']}"
-    if re.search(r"(uppl|ed)\.?$", raw, re.IGNORECASE):
+    if _EDITION_WORD.search(raw):
         return raw
     return f"{raw} {lab['edition']}"
 
@@ -1255,6 +1286,29 @@ def _author_lead(raw):
     return _join_names(_person_list(raw))
 
 
+# Fristående verk: kursiv titel, upplaga, utgivare (PurdueOWL2026apa7books;
+# Normandale2025apa7 för uppslagsverk). Ett opublicerat manus har samma form,
+# med lärosätet som källa (Auckland2026apa7unpublished, KIB2025apa7). Dess beskrivning,
+# [Opublicerat manuskript], skrivs ut bara när den står i `titleaddon`:
+# typen används också för annat, och då vore beskrivningen påhittad.
+WHOLE_WORK_TYPES = {
+    "book", "mvbook", "collection", "mvcollection", "proceedings", "mvproceedings",
+    "reference", "mvreference", "booklet", "manual", "unpublished",
+}
+
+
+def _journal_part(entry, journal, translation=""):
+    """'*Tidskrift*, *volym*(nummer)'; utan volym '*Tidskrift*, (nummer)'."""
+    vol = entry.get("volume", "").strip()
+    num = entry.get("number", "").strip() or entry.get("issue", "").strip()
+    parts = [f"*{journal}*{translation}"] if journal else []
+    if vol:
+        parts.append(f"*{vol}*" + (f"({num})" if num else ""))
+    elif num:
+        parts.append(f"({num})")
+    return ", ".join(parts)
+
+
 def generate_apa(entry, key=None, year_suffix=""):
     """
     APA 7-formatering (svenska eller engelska efter LANGUAGE).
@@ -1265,6 +1319,7 @@ def generate_apa(entry, key=None, year_suffix=""):
       - title + subtitle med kolon och versal efter kolon; titleaddon i hakparentes
         efter titeln (efter upplagan för böcker).
       - Tidskrift: *Tidskrift*, *volym*(nummer), sidor. Utan volym: *Tidskrift*, (nummer).
+      - Helt nummer (@periodical): Numrets titel [Tidskriftsnummer]. *Tidskrift*, *volym*(nummer).
       - Kapitel: I F. Efternamn (Red.), *Bok* (uppl., s. x–y). Förlag.
       - Avhandling: *Titel* [Doktorsavhandling, Lärosäte]. Fältet `type` styr etiketten.
       - Utgivningsort utelämnas (APA 7), liksom utgivare som är samma som författaren.
@@ -1292,7 +1347,7 @@ def generate_apa(entry, key=None, year_suffix=""):
     # (APA 7; PurdueOWLndapa7authors, avsnittet "Unknown author", s. 4;
     # LUB2026apa7nolistedauthor s. 1; biblatex-apa:s author/editor-makro gör
     # detsamma). Utan titel finns inget att flytta, och "Unknown" står kvar.
-    anonymous = not raw_author and bool(entry.get("title", "").strip())
+    anonymous = not raw_author and bool(_work_title(entry))
     authors_str = _author_lead(raw_author) if raw_author else _join_names([])
     if is_editor:
         n_ed = len(_split_names(raw_author))
@@ -1309,7 +1364,7 @@ def generate_apa(entry, key=None, year_suffix=""):
         yr += year_suffix
 
     # 3) Titel
-    title = _join_title(entry.get("title", ""), entry.get("subtitle", "")) or "Untitled"
+    title = _work_title(entry) or "Untitled"
     addon = _titleaddon(entry)
     tr = _translation(entry, key)
 
@@ -1392,29 +1447,48 @@ def generate_apa(entry, key=None, year_suffix=""):
         body += f"{title}{tr}{addon}. "
         title_end = len(body)
         j = safe_latex_to_text(entry.get("journaltitle", entry.get("journal", ""))).strip()
-        vol = entry.get("volume", "").strip()
-        num = entry.get("number", "").strip() or entry.get("issue", "").strip()
         if j:
-            body += f"*{j}*"
-            if vol:
-                body += f", *{vol}*"
-                if num:
-                    body += f"({num})"
-            elif num:
-                body += f", ({num})"
+            body += _journal_part(entry, j)
             if pp:
                 body += f", {pp}"
             body += "."
         elif pp:
             body += f"{pp}."
-    elif et == "book":
+    elif et == "periodical":
+        # Hela numret: 'Redaktör (Red.). (År). Numrets titel [Beteckning].
+        # *Tidskrift*, *volym*(nummer).' Titeln är rak och utgivaren utelämnas,
+        # som för en artikel (Radboud2026apa7journals; HV2026apa7artiklar).
+        # titleaddon ersätter beteckningen när posten har en egen.
+        # title_translation_<språk> översätter `title`, här tidskriftens namn.
+        journal = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+        issue = addon or lab["issue"]
+        source = _journal_part(entry, journal, tr)
+        if title != journal:
+            body += f"{title}{issue}. "
+        elif issue:
+            # Beteckningen står på titelns plats (HV2026apa7artiklar) och
+            # flyttas som en titel när redaktör saknas (PurdueOWLndapa7authors,
+            # "Unknown author").
+            body += f"{issue.strip()}. "
+        title_end = len(body)
+        if source:
+            body += f"{source}."
+        title_end = title_end or len(body)
+    elif et in WHOLE_WORK_TYPES:
         body += f"*{title}*{tr}"
         if edition:
             body += f" ({edition})"
         body += f"{addon}."
         title_end = len(body)
-        if pub:
-            body += f" {pub}."
+        if et == "book":
+            names = [pub]
+        else:
+            org = entry.get("organization", "") or entry.get("institution", "")
+            names = [_unless_author(safe_latex_to_text(org).strip(), work_author), pub]
+        for name in dict.fromkeys(filter(None, names)):
+            body += f" {name}."
+        if pp and et != "book":
+            body += f" {_page_label(pp)} {pp}."
     elif et in REPORT_TYPES:
         paren, desc = _report_designation(entry)
         body += f"*{title}*{tr}"
@@ -1845,7 +1919,7 @@ def _suffix_sort_key(entry):
             year = (entry.get("year", "") or date[:4]).strip()
             if year:
                 specific = f"{year}-{month:02d}"
-    title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+    title = _work_title(entry)
     title = safe_latex_to_text(title).replace("{", "").replace("}", "")
     return (bool(specific), specific, _title_sort_key(title))
 
@@ -2023,7 +2097,11 @@ def _author_sort_key(entry):
     """
     raw, is_editor = _author_element(entry)
     if not raw.strip():
-        title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+        title = _work_title(entry)
+        if (entry.get("entrytype", "").lower() == "periodical"
+                and title == _join_title(entry.get("title", ""), entry.get("subtitle", ""))):
+            # Nummer utan egen titel: beteckningen skrivs först, så sortera på den.
+            title = (_titleaddon(entry) or _labels()["issue"]).strip(" []") or title
         title = safe_latex_to_text(title).replace("{", "").replace("}", "")
         key = _title_sort_key(title)
         return (((key, 0, "", ""),), 0, 0, key, title)
