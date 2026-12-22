@@ -208,6 +208,7 @@ DEBUG_MODE = False
 VERBOSE_MODE = False
 
 bib_data = None
+bib_dirs = {}  # citekey -> kataloger som postens relativa filsökvägar utgår från
 processed_entries_cache = None
 last_shown_results = []
 original_results = []  # Håller ursprungliga resultat innan filtrering
@@ -322,6 +323,7 @@ Interaktiva kommandon:
   sc <termer> [n]  : Kompakt sökning
   kopiera <index>  : Kopiera referens
   nyckel <index>   : Kopiera citekey
+  öppna <index>    : Öppna den länkade filen
   lang <sv|en>     : Byt språk
   hjälp            : Hjälptext
   avsluta          : Avsluta
@@ -348,6 +350,11 @@ Interaktiva kommandon:
     parser.add_argument("--keys", metavar="FIL",
                         help="Fil med en citation key per rad (tomma rader och "
                              "#-kommentarer hoppas över); '-' läser stdin")
+    parser.add_argument("--open", action="store_true",
+                        help="Öppna filen som är länkad till posten (fältet file) i "
+                             "systemets program i stället för att skriva referensen; "
+                             "kräver -k eller --keys. Saknar posten egen fil öppnas "
+                             "crossref-förälderns")
     parser.add_argument("--key-only", action="store_true",
                         help="Skriv citation keys i stället för referenser, en per rad "
                              "(för -1, -n och flersökning), t.ex. för att pipa vidare "
@@ -504,20 +511,23 @@ def _decode_bib(data):
 
 
 def load_from_cache(cache_file):
-    """Laddar cache och returnerar (entries, search_index) eller (None, None)."""
+    """Laddar cache och returnerar (entries, search_index, sources), eller None för alla tre."""
     try:
         with open(cache_file, "r") as f:
             cached = json.load(f)
             if isinstance(cached, dict) and cached.get("version") == CACHE_VERSION:
-                return cached["entries"], cached.get("search_index")
-            return None, None  # Gammal cache-version
+                return cached["entries"], cached.get("search_index"), cached.get("sources")
+            return None, None, None  # Gammal cache-version
     except (OSError, json.JSONDecodeError):
-        return None, None
+        return None, None, None
 
 
-def save_to_cache(data, cache_file, search_index=None):
-    """Sparar bib-data och valfritt sökindex till cache."""
-    cache_obj = {"version": CACHE_VERSION, "entries": data}
+def save_to_cache(data, cache_file, search_index=None, sources=None):
+    """Sparar bib-data, valfritt sökindex och posternas ursprung till cache.
+
+    sources är {citekey: filens plats i -b-ordningen}, inte en sökväg: cachen
+    nycklas på innehåll, så samma .bib i en annan katalog läser samma cache."""
+    cache_obj = {"version": CACHE_VERSION, "entries": data, "sources": sources or {}}
     if search_index is not None:
         cache_obj["search_index"] = search_index
     # Atomisk skrivning: en samtidig läsare ser antingen ingen fil eller hela
@@ -604,6 +614,15 @@ def _build_search_index(entries):
     return search_index
 
 
+def _bib_dirs(file_paths, sources):
+    """{citekey: [katalogen där .bib-filen angavs, katalogen den ligger i]}.
+    De skiljer sig när .bib-filen är en symlänk."""
+    dirs = [list(dict.fromkeys(os.path.dirname(f(p))
+                               for f in (os.path.abspath, os.path.realpath)))
+            for p in file_paths]
+    return {key: dirs[i] for key, i in sources.items()}
+
+
 def load_bibtex(file_paths, verbose=None):
     """
     Laddar en eller flera BibTeX-filer.
@@ -615,7 +634,7 @@ def load_bibtex(file_paths, verbose=None):
             Crossref löses över alla filer efter sammanslagningen.
         verbose: Om True, visa laddningsmeddelanden. Om None, använd VERBOSE_MODE.
     """
-    global bib_data, processed_entries_cache
+    global bib_data, bib_dirs, processed_entries_cache
     if verbose is None:
         verbose = VERBOSE_MODE
 
@@ -639,7 +658,7 @@ def load_bibtex(file_paths, verbose=None):
     cfile = os.path.join(CACHE_DIR, cache_id + ".json")
     shown = ", ".join(file_paths)
 
-    cached_entries, cached_index = load_from_cache(cfile)
+    cached_entries, cached_index, sources = load_from_cache(cfile)
     if cached_entries:
         try:
             os.utime(cfile)  # senast använd, för gallringen i _prune_cache
@@ -648,6 +667,7 @@ def load_bibtex(file_paths, verbose=None):
         if DEBUG_MODE:
             print(f"[DEBUG] Loading from cache: {cfile}", file=sys.stderr)
         bib_data = cached_entries
+        bib_dirs = _bib_dirs(file_paths, sources or {})
         # Återställ sökindex från cache
         if cached_index:
             processed_entries_cache = [(i, s) for i, s in enumerate(cached_index)]
@@ -662,8 +682,9 @@ def load_bibtex(file_paths, verbose=None):
     else:
         try:
             merged = {}
+            sources = {}
             seen_lower = set()
-            for file_path, data in zip(file_paths, raw):
+            for i, (file_path, data) in enumerate(zip(file_paths, raw)):
                 if verbose:
                     if LANGUAGE == "sv":
                         print(f"Laddar fil: {file_path}", file=sys.stderr)
@@ -678,13 +699,15 @@ def load_bibtex(file_paths, verbose=None):
                         continue  # tidigare fil vinner
                     seen_lower.add(key.lower())
                     merged[key] = entry
+                    sources[key] = i
             bib_data = resolve_crossrefs_dict(merged)
+            bib_dirs = _bib_dirs(file_paths, sources)
 
             # Bygg och cacha sökindex
             search_index = _build_search_index(bib_data)
             processed_entries_cache = [(i, s) for i, s in enumerate(search_index)]
 
-            save_to_cache(bib_data, cfile, search_index)
+            save_to_cache(bib_data, cfile, search_index, sources)
             _prune_cache(keep=CACHE_KEEP)
             save_last_used_file(file_paths)
         except Exception as e:
@@ -3273,15 +3296,85 @@ def _copy_text_for_result(result, kind="reference"):
     return get_output(key, bib_data[key], STYLE)
 
 
+def _linked_paths(field):
+    """Sökvägarna i ett file-fält: JabRefs 'beskrivning:sökväg:typ', flera
+    åtskilda med ';' och med \\ som skyddstecken, eller en ren sökväg."""
+    paths = []
+    for part in re.split(r"(?<!\\);", field or ""):
+        bits = re.split(r"(?<!\\):", part.strip())
+        path = ":".join(bits[1:-1]) if len(bits) > 2 else part
+        path = re.sub(r"\\([:;\\])", r"\1", path).strip()
+        if path:
+            paths.append(path)
+    return paths
+
+
+def _launch(path):
+    """Öppnar filen i systemets program. Returnerar ett felmeddelande, eller
+    None. xdg-open kan leva lika länge som programmet: efter två sekunder
+    räknas filen som öppnad."""
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    try:
+        proc = subprocess.Popen([opener, path], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True)
+        code = proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError as e:
+        return str(e)
+    return f"{opener}: exit {code}" if code else None
+
+
+def open_linked_file(key):
+    """Öppnar filen som är länkad till posten. Returnerar (lyckades, meddelande).
+
+    Saknar posten egen fil öppnas crossref-förälderns, t.ex. tidskriftsnumret
+    som artikeln står i. Av flera filer öppnas den första som finns på disk,
+    och meddelandet nämner de andra."""
+    entry = bib_data[key]
+    owner, paths = key, _linked_paths(entry.get("file"))
+    if not paths:
+        parent = _find_entry(entry.get("crossref", "").strip("{} "))
+        if parent:
+            owner, paths = parent[0], _linked_paths(parent[1].get("file"))
+    if not paths:
+        return False, _msg(f"{key} har ingen länkad fil.", f"{key} has no linked file.")
+    # os.path.join låter en absolut sökväg stå som den är.
+    options = [[os.path.normpath(os.path.join(d, os.path.expanduser(p)))
+                for d in bib_dirs.get(owner) or [os.getcwd()]] for p in paths]
+    found = [next(filter(os.path.isfile, o), None) for o in options]
+    path = next(filter(None, found), None)
+    if not path:
+        listed = ", ".join(o[0] for o in options)
+        return False, _msg(f"Filen för {owner} finns inte: {listed}",
+                           f"The file for {owner} does not exist: {listed}")
+    error = _launch(path)
+    if error:
+        return False, _msg(f"Kunde inte öppna {path} ({error})",
+                           f"Could not open {path} ({error})")
+    text = path if owner == key else _msg(
+        f"{path} ({key} har ingen egen fil; det här är filen för {owner})",
+        f"{path} ({key} has no file of its own; this is the file for {owner})")
+    others = [p for p, f in zip(paths, found) if f != path]
+    if others:
+        text += "\n" + _msg("Fler länkade filer: ", "Other linked files: ") + ", ".join(others)
+    return True, text
+
+
 def _render_error(e):
     return _msg(f"Referenserna kunde inte sättas: {e}",
                 f"The references could not be rendered: {e}")
 
 
 def _copied_label(kind="reference"):
-    """Bekräftelsen säger vad som kopierades, på aktuellt språk."""
+    """Bekräftelsen säger vad som kopierades eller öppnades, på aktuellt språk."""
     if kind == "error":
         return _msg("Inget kopierat", "Nothing copied")
+    if kind == "open":
+        return _msg("Fil öppnad", "File opened")
+    if kind == "open_error":
+        return _msg("Ingen fil öppnad", "No file opened")
     if kind == "key":
         return "Nyckel kopierad" if LANGUAGE == "sv" else "Key copied"
     return "Referens kopierad" if LANGUAGE == "sv" else "Reference copied"
@@ -3310,6 +3403,16 @@ def _do_copy(index, kind="reference"):
     copy_to_clipboard(text)
     debug_log(f"{_copied_label(kind)}: {text}")
 
+
+def _do_open(index):
+    """Öppna den länkade filen för en träff i den senast visade listan."""
+    if not 0 <= index < len(last_shown_results):
+        print(_msg("Ogiltigt index.", "Invalid index."))
+        return
+    ok, text = open_linked_file(_result_key(last_shown_results[index]))
+    print(f"\n{_copied_label('open')}: {text}\n" if ok else text)
+
+
 def _print_help():
     if LANGUAGE=="sv":
       print("""
@@ -3319,6 +3422,7 @@ Kommandon:
   sc <termer> [antal]   : Kompakt sök
   kopiera <index>       : Kopiera referens
   nyckel <index>        : Kopiera citekey
+  öppna <index>         : Öppna den länkade filen
   lang <sv|en>          : Byt språk
   hjälp                 : Denna hjälp
   avsluta               : Avsluta
@@ -3331,6 +3435,7 @@ Commands:
   sc <terms> [n]        : Compact search
   copy <index>          : Copy reference
   key <index>           : Copy citekey
+  open <index>          : Open the linked file
   lang <sv|en>          : Switch language
   help                  : This help
   exit                  : Quit
@@ -3420,6 +3525,11 @@ def interactive_shell():
                     print("Ange en siffra.\n")
                 continue
 
+            # Bara med en siffra: "open access" är en sökning.
+            if cmd in ["open", "öppna"] and len(args) == 2 and args[1].isdecimal():
+                _do_open(int(args[1]) - 1)
+                continue
+
             if cmd in ["lang","language"]:
                 if len(args)<2:
                     print(f"Current language: {LANGUAGE}")
@@ -3454,10 +3564,10 @@ def interactive_shell():
 # Interaktiv kompakt vy
 # -------------------------------------------------
 def _list_view_title():
-    """Titelraden i listvyn, med kopieringstangenterna på aktuellt språk."""
+    """Titelraden i listvyn, med tangenterna på aktuellt språk."""
     if LANGUAGE == "sv":
-        return "(Enter=kopiera referens, k=kopiera nyckel, /=filter, PageUp/Down, Up/Down, q=avsluta)"
-    return "(Enter=copy reference, k=copy key, /=filter, PageUp/Down, Up/Down, q=quit)"
+        return "(Enter=kopiera referens, k=kopiera nyckel, o=öppna fil, /=filter, PageUp/Down, Up/Down, q=avsluta)"
+    return "(Enter=copy reference, k=copy key, o=open file, /=filter, PageUp/Down, Up/Down, q=quit)"
 
 
 def interactive_result_view_compact(results, query_terms):
@@ -3555,6 +3665,12 @@ def interactive_result_view_compact(results, query_terms):
     def on_k(event):
         # Hit når k bara i listvyn: filterdialogen har egna bindningar och får k som text där.
         copy_selected("key")
+
+    @kb.add("o")
+    def on_o(event):
+        if 0 <= selected_row < len(shown):
+            ok, text = open_linked_file(_result_key(shown[selected_row]))
+            show_popup_dialog(text, floats, body_window, kind="open" if ok else "open_error")
 
     @kb.add("/")
     def on_slash(event):
@@ -3708,9 +3824,8 @@ def show_filter_dialog(results, text_area, floats_list, on_show):
 
 def show_popup_dialog(text, floats_list, text_area, kind="reference"):
     """
-    Visar en modal dialog med den kopierade texten ('text').
-    Titeln säger vad som kopierades (referens eller nyckel, kind)
-    på aktuellt språk. Stängs med Enter eller Escape. När den stängs
+    Visar en modal dialog med 'text': det kopierade, eller filen som öppnades.
+    Titeln säger vilket (kind) på aktuellt språk. Stängs med Enter eller Escape. När den stängs
     återställs tangentbindningar och fokus till 'text_area'.
     """
     text_area_dialog = TextArea(
@@ -4047,6 +4162,12 @@ def _main():
                    "--key-only cannot be combined with -f bib."), file=sys.stderr)
         sys.exit(2)
 
+    if args.open and (not args.key or args.format or args.style or args.lint):
+        print(_msg("--open kräver -k eller --keys och kan inte kombineras med -f, --style eller --lint.",
+                   "--open needs -k or --keys and cannot be combined with -f, --style or --lint."),
+              file=sys.stderr)
+        sys.exit(2)
+
     # Översatta titlar: --no-translation stänger av alla, --no-translation-for en post.
     NO_TRANSLATION_ALL = args.no_translation
     NO_TRANSLATION_KEYS.update(k.lower() for k in args.no_translation_for or [])
@@ -4187,15 +4308,22 @@ def _main():
                 found.append(hit)
             else:
                 missing.append(k)
-        outputs = render_list(found, output_format)
-        if outputs:
-            print("\n\n".join(outputs))
+        failed = False
+        if args.open:
+            for key, _entry in found:
+                ok, text = open_linked_file(key)
+                failed = failed or not ok
+                print(text, file=sys.stdout if ok else sys.stderr)
+        else:
+            outputs = render_list(found, output_format)
+            if outputs:
+                print("\n\n".join(outputs))
         for k in missing:
             if LANGUAGE == "sv":
                 print(f"Hittade ingen referens med key '{k}'.", file=sys.stderr)
             else:
                 print(f"No reference found with key '{k}'.", file=sys.stderr)
-        sys.exit(1 if missing else 0)
+        sys.exit(1 if missing or failed else 0)
 
     # Icke-interaktivt läge: -1/--one eller -n N
     num_results = args.num if args.num else (1 if args.one else None)

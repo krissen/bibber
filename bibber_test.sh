@@ -2422,10 +2422,20 @@ print(run(["/", "b", "o", "k", "\r", "\x1b[B", "k"])[0] == ["Bok2007"])
 c, t = run(["/", "b", "o", "k", "\r", "\x7f", "k"])
 print(c == ["Dr2021"]
       and [r["key"] for r in m.last_shown_results] == ["Dr2021", "Bok2007"])
+# o öppnar den markerade träffens fil (#42); _launch ersätts, inget program startas.
+opened = []
+m._launch = opened.append
+m.bib_data["Bok2007"]["file"] = f":{sys.argv[2]}:PDF"
+c, t = run(["\x1b[B", "o"])
+print(opened == [sys.argv[2]] and c == [] and t == [sys.argv[2]])
+c, t = run(["o", "\r", "k"])
+print(t[:1] == ["Dr2021 har ingen länkad fil."] and c == ["Dr2021"] and len(opened) == 1)
+c, t = run(["/", "o"])
+print(t == ["o"] and len(opened) == 1)
 PY
 )"
-expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True True True)"
-check "listvyn: k nyckel, Enter referens, pil ned, k i filtret text, filtrerad kopiering" "$expected" "$out"
+expected="$(printf 'True\n%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)"
+check "listvyn: k nyckel, Enter referens, o öppnar, pil ned, k och o i filtret text, filtrerad kopiering" "$expected" "$out"
 
 # --- --style chicago (Chicago author-date via pandoc, bibber_csl) ---
 cat > "$TMP/chicago.bib" <<'EOF'
@@ -2919,6 +2929,85 @@ check "chicago: 'released' bara före ett datum, konferensnamnets versaler" "$so
     "$("$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chisoft.bib" -k Ar -k Forlag -k Orig -k Dag -k Manad -k Status -k Titel -k Konf -k UtanAr -k Kommande -k Varen -k ForlagDag -k Gemen -k Anonym -k Arstid 2>/dev/null | sed '/^$/d')"
 check "chicago: en ensam post går samma väg" "Ek, Bo. 2018. *Verktyg*. V. 1.1. https://example.org." \
     "$("$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chisoft.bib" -k Ar 2>/dev/null)"
+
+# --- --open: posten öppnas i systemets program (#42) ---
+# open/xdg-open ersätts av ett skript i PATH som loggar argumenten; inget program startas.
+mkdir -p "$TMP/fakebin" "$TMP/lib/pdf" "$TMP/kopia/pdf" "$TMP/lank"
+for prog in open xdg-open; do
+    printf '#!/bin/sh\nprintf "%%s\\n" "$@" >> "$OPENLOG"\nexit "${OPENEXIT:-0}"\n' > "$TMP/fakebin/$prog"
+    chmod +x "$TMP/fakebin/$prog"
+done
+export OPENLOG="$TMP/open.log"
+touch "$TMP/lib/pdf/a.pdf" "$TMP/lib/pdf/b b.pdf" "$TMP/lib/pdf/nr:1;x.pdf" "$TMP/lib/pdf/nummer.pdf" "$TMP/kopia/pdf/a.pdf"
+cat > "$TMP/lib/open.bib" <<EOF
+@book{Rel, title = {T}, file = {:pdf/a.pdf:PDF}}
+@book{Ren, title = {T}, file = {pdf/b b.pdf}}
+@book{Abs, title = {T}, file = {:$TMP/lib/pdf/a.pdf:PDF}, ids = {Gammal}}
+@book{Skydd, title = {T}, file = {Not:pdf/nr\\:1\\;x.pdf:PDF}}
+@book{Flera, title = {T}, file = {:pdf/borta.pdf:PDF;:pdf/b b.pdf:PDF;:pdf/a.pdf:PDF}}
+@book{Borta, title = {T}, file = {:pdf/borta.pdf:PDF}, crossref = {Nr}}
+@book{Katalog, title = {T}, file = {:pdf:PDF}}
+@book{Utan, title = {T}}
+@periodical{Nr, title = {Tidskrift}, year = {2020}, file = {:pdf/nummer.pdf:PDF}}
+@article{Barn, title = {T}, crossref = {Nr}}
+EOF
+cp "$TMP/lib/open.bib" "$TMP/kopia/open.bib"
+ln -s "$TMP/lib/open.bib" "$TMP/lank/open.bib"
+opn() { # bibfil, argument…; ger exitkoden, det öppnade, stdout och stderr
+    : > "$OPENLOG"
+    PATH="$TMP/fakebin:$PATH" "$PY" "$BIBBER" --lang sv --open -b "$@" > "$TMP/open.out" 2> "$TMP/open.err"
+    printf '%s|%s|%s|%s' "$?" "$(cat "$OPENLOG")" "$(cat "$TMP/open.out")" "$(cat "$TMP/open.err")"
+}
+L="$TMP/lib/open.bib"; D="$TMP/lib/pdf"
+check "open: relativ sökväg räknas från .bib-filen" "0|$D/a.pdf|$D/a.pdf|" "$(opn "$L" -k Rel)"
+check "open: ren sökväg med blanksteg" "0|$D/b b.pdf|$D/b b.pdf|" "$(opn "$L" -k Ren)"
+check "open: absolut sökväg, via alias" "0|$D/a.pdf|$D/a.pdf|" "$(opn "$L" -k Gammal)"
+check "open: skyddade tecken i sökvägen" "0|$D/nr:1;x.pdf|$D/nr:1;x.pdf|" "$(opn "$L" -k Skydd)"
+check "open: första filen som finns, de andra nämns" \
+    "0|$D/b b.pdf|$D/b b.pdf
+Fler länkade filer: pdf/borta.pdf, pdf/a.pdf|" "$(opn "$L" -k Flera)"
+check "open: förälderns fil när posten saknar egen" \
+    "0|$D/nummer.pdf|$D/nummer.pdf (Barn har ingen egen fil; det här är filen för Nr)|" "$(opn "$L" -k Barn)"
+check "open: egen fil som saknas ersätts inte av förälderns" \
+    "1|||Filen för Borta finns inte: $D/borta.pdf" "$(opn "$L" -k Borta)"
+check "open: en katalog är ingen fil" "1|||Filen för Katalog finns inte: $D" "$(opn "$L" -k Katalog)"
+check "open: ingen länkad fil" "1|||Utan har ingen länkad fil." "$(opn "$L" -k Utan)"
+check "open: okänd nyckel, de andra öppnas" \
+    "1|$D/a.pdf|$D/a.pdf|Hittade ingen referens med key 'Finnsej'." "$(opn "$L" -k Rel Finnsej)"
+check "open: samma innehåll i en annan katalog (samma cache)" \
+    "0|$TMP/kopia/pdf/a.pdf|$TMP/kopia/pdf/a.pdf|" "$(opn "$TMP/kopia/open.bib" -k Rel)"
+RD="$("$PY" -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$D")"
+check "open: symlänkad .bib-fil, målets katalog" "0|$RD/a.pdf|$RD/a.pdf|" "$(opn "$TMP/lank/open.bib" -k Rel)"
+check "open: varje post från sin egen .bib-fil" "0|$D/a.pdf|$D/a.pdf|" "$(opn "$TMP/main.bib" -b "$L" -k Rel)"
+contains "open: programmet misslyckas" "1|$D/a.pdf||Kunde inte öppna $D/a.pdf (" "$(OPENEXIT=3 opn "$L" -k Rel)"
+check "open: kräver en nyckel" "2" "$(opn "$L" Rel | cut -d'|' -f1)"
+check "open: inte med -f bib" "2" "$(opn "$L" -k Rel -f bib | cut -d'|' -f1)"
+check "open: referensen är oförändrad utan --open" "" \
+    "$(: > "$OPENLOG"; PATH="$TMP/fakebin:$PATH" "$PY" "$BIBBER" -b "$L" -k Rel >/dev/null 2>&1; cat "$OPENLOG")"
+out="$("$PY" - "$BIBBER" "$L" <<'PY' 2>&1
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("bibber", sys.argv[1])
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("bibber", loader))
+loader.exec_module(m)
+m.LANGUAGE = "sv"
+m.load_bibtex([sys.argv[2]])
+opened, searched = [], []
+m._launch = opened.append
+m.search_entries = searched.append
+m.last_shown_results = [{"key": "Utan"}, {"key": "Rel"}]
+m._ensure_interactive_imports()
+lines = iter(["öppna 2", "open 2", "open 1", "open 9", "open access", "avsluta"])
+m.PromptSession = lambda **k: type("S", (), {"prompt": lambda self, p: next(lines)})()
+m.interactive_shell()
+print(len(opened), searched)
+PY
+)"
+check "open: kommandot i det interaktiva läget; 'open access' är en sökning" "Fil öppnad: $D/a.pdf
+Fil öppnad: $D/a.pdf
+Utan har ingen länkad fil.
+Ogiltigt index.
+Avslutar...
+2 ['open access']" "$(printf '%s\n' "$out" | sed '/^$/d')"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

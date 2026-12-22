@@ -41,6 +41,7 @@ bibber -q A -q B --no-interactive   # skip uncertain searches instead of asking
 bibber search terms             # interactive search (TUI)
 bibber -f bib -k KEY            # the BibTeX entry instead of APA
 bibber --style chicago --keys keys.txt   # Chicago author-date list (needs pandoc)
+bibber --open -k KEY            # open the file linked to the entry
 bibber -V                       # version (-v is --verbose)
 bibber --lang sv -k KEY         # language for this run only
 bibber --lang en -k KEY --no-translation   # original titles only
@@ -82,6 +83,12 @@ bibber -q A -q B --key-only | bibber --keys -
 The compact `sc` view of the interactive mode also shows the key.
 
 In the interactive mode, `nyckel <index>` (Swedish) or `key <index>` (English) copies the citekey of the hit at `<index>` in the last list shown, next to `kopiera`/`copy`, which copies the formatted reference; in the list view (TUI) that `sök`/`search` opens when more than five hits match perfectly, `k` copies the citekey of the selected hit and Enter still copies the reference, except while the `/` filter is active, where `k` is filter text. The confirmation says whether a reference or a key was copied.
+
+### Opening the linked file
+
+`bibber --open -k KEY` opens the file in the entry's `file` field, usually a PDF, in the system's default application (`open` on macOS, `xdg-open` on Linux) and prints its path. In the interactive mode, `öppna <index>` or `open <index>` opens the file of a hit in the last list shown, and `o` does the same for the selected hit in the list view.
+
+The field can hold a plain path or the JabRef form `description:path:type`. A relative path starts from the directory of the `.bib` file the entry came from; if that file is a symlink, the directory of its target is tried too. With several files, bibber opens the first one that exists and lists the others. An entry without a file of its own opens the file of its `crossref` parent, such as the journal issue an article appeared in, and the message says so. If there is no file to open, bibber says why, and `--open` exits with code 1.
 
 ### Styles
 
