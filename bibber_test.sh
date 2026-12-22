@@ -2583,5 +2583,58 @@ PY
 )"
 check "chicago: interaktiv kopiering följer stilen" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber." "$out"
 
+# --- Fristående verk (#22; PurdueOWL2026apa7books, Normandale2025apa7,
+# Auckland2026apa7unpublished) och hela tidskriftsnummer (#21;
+# Radboud2026apa7journals, HV2026apa7artiklar)
+{
+for t in mvbook collection mvcollection proceedings mvproceedings reference mvreference booklet manual unpublished; do
+    printf '@%s{V%s, editor = {Allaby, Michael}, title = {Samlat verk}, edition = {2}, publisher = {Förlag}, year = {2001}}\n' "$t" "$t"
+done
+cat <<'EOF'
+@proceedings{Proc, title = {Proceedings of X}, publisher = {ACM}, year = {2019}}
+@manual{Man, author = {{R Core Team}}, title = {R}, organization = {R Foundation}, year = {2024}}
+@manual{ManSame, author = {{R Foundation}}, title = {R}, organization = {R Foundation}, publisher = {CRAN}, year = {2024}}
+@unpublished{Manus, author = {Nielsen, L. M.}, title = {The challenges}, titleaddon = {Unpublished manuscript}, institution = {University of Auckland}, year = {2024}}
+@unpublished{Wiki, author = {{Wikipedia}}, title = {Helgon}, year = {2011}}
+@book{Utg, author = {Ek, Bo}, title = {Bok}, edition = {Reviderad utgåva}, year = {2001}}
+@book{Rev, author = {Ek, Bo}, title = {Bok}, edition = {Revised}, year = {2001}}
+@book{Sixth, author = {Ek, Bo}, title = {Bok}, edition = {Sixth Revised Edition 1998}, year = {1998}}
+@periodical{Tema, editor = {Gopnik, Alison and Tomasello, Michael}, title = {Philosophical Transactions}, issuetitle = {Life history and learning}, issuesubtitle = {how childhood shapes cognition}, volume = {375}, number = {1803}, publisher = {Royal Society}, year = {2020}}
+@periodical{Otitlat, editor = {Watson, Roger}, title = {Journal of Advanced Nursing}, volume = {75}, number = {3}, year = {2019}}
+@periodical{Theme, title = {Bedre Skole}, issuetheme = {Den aktive eleven}, volume = {35}, number = {4}, year = {2023}}
+@periodical{Bara, title = {Bedre Skole}, volume = {35}, number = {4}, year = {2023}}
+@periodical{Egen, editor = {Watson, Roger}, title = {Tidskrift}, titleaddon = {Temanummer}, issuetitle = {Temat}, number = {1}, year = {2019}}
+@periodical{SortB, editor = {Ek, Bo}, title = {Tidskrift}, issuetitle = {Beta}, number = {1}, year = {2016}}
+@periodical{SortA, editor = {Ek, Bo}, title = {Tidskrift}, issuetitle = {Alfa}, number = {2}, year = {2016}}
+EOF
+} > "$TMP/whole.bib"
+wrun() { "$PY" "$BIBBER" -b "$TMP/whole.bib" "$@" 2>/dev/null; }
+for t in mvbook collection mvcollection proceedings mvproceedings reference mvreference booklet manual unpublished; do
+    check "fristående verk: @$t" "Allaby, M. (Ed.). (2001). *Samlat verk* (2nd ed.). Förlag." "$(wrun --lang en -k "V$t")"
+done
+check "fristående verk utan upphovsman" "*Proceedings of X*. (2019). ACM." "$(wrun --lang en -k Proc)"
+check "manual: organisationen är utgivare" "R Core Team. (2024). *R*. R Foundation." "$(wrun --lang en -k Man)"
+check "manual: organisation som är författaren utelämnas" "R Foundation. (2024). *R*. CRAN." "$(wrun --lang en -k ManSame)"
+check "opublicerat: beskrivning ur posten och lärosäte" \
+    "Nielsen, L. M. (2024). *The challenges* [Unpublished manuscript]. University of Auckland." "$(wrun --lang en -k Manus)"
+check "opublicerat: ingen påhittad beskrivning" "Wikipedia. (2011). *Helgon*." "$(wrun --lang sv -k Wiki)"
+check "upplaga: 'utgåva' får inget 'uppl.'" "Ek, B. (2001). *Bok* (Reviderad utgåva)." "$(wrun --lang sv -k Utg)"
+check "upplaga: ordet mitt i texten räcker" "Ek, B. (1998). *Bok* (Sixth Revised Edition 1998)." "$(wrun --lang en -k Sixth)"
+check "upplaga: utan ordet läggs det till" "Ek, B. (2001). *Bok* (Revised ed.)." "$(wrun --lang en -k Rev)"
+check "helt nummer en" \
+    "Gopnik, A., & Tomasello, M. (Eds.). (2020). Life history and learning: How childhood shapes cognition [Special issue]. *Philosophical Transactions*, *375*(1803)." "$(wrun --lang en -k Tema)"
+check "helt nummer sv, utan egen titel" \
+    "Watson, R. (Red.). (2019). [Tidskriftsnummer]. *Journal of Advanced Nursing*, *75*(3)." "$(wrun --lang sv -k Otitlat)"
+check "helt nummer en, utan egen titel: ingen beteckning" \
+    "Watson, R. (Ed.). (2019). *Journal of Advanced Nursing*, *75*(3)." "$(wrun --lang en -k Otitlat)"
+check "helt nummer utan redaktör: temat på författarplatsen" \
+    "Den aktive eleven [Tidskriftsnummer]. (2023). *Bedre Skole*, *35*(4)." "$(wrun --lang sv -k Theme)"
+check "helt nummer utan redaktör och titel" "*Bedre Skole*, *35*(4). (2023)." "$(wrun --lang en -k Bara)"
+check "helt nummer: postens egen beteckning vinner" \
+    "Watson, R. (Red.). (2019). Temat [Temanummer]. *Tidskrift*, (1)." "$(wrun --lang sv -k Egen)"
+check "helt nummer: listan sorteras och får suffix efter numrets titel" \
+    "$(printf '%s\n%s' "Ek, B. (Red.). (2016a). Alfa [Tidskriftsnummer]. *Tidskrift*, (2)." "Ek, B. (Red.). (2016b). Beta [Tidskriftsnummer]. *Tidskrift*, (1).")" \
+    "$(wrun --lang sv --no-interactive -q Beta -q Alfa | grep .)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
