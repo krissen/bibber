@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.5](https://github.com/krissen/bibber/compare/v0.1.4...v0.1.5) (2026-12-22)
+
+
+### Features
+
+* **apa:** print translators, editors of authored works and the original year ([#46](https://github.com/krissen/bibber/issues/46)) ([0bb363f](https://github.com/krissen/bibber/commit/0bb363fc03c72b0c5cfb23eca4f389d170bbdc8c))
+* **style:** add --style chicago for author-date reference lists ([#43](https://github.com/krissen/bibber/issues/43)) ([272f248](https://github.com/krissen/bibber/commit/272f2486579fa821df37353cc866c10b1e825cf4))
+
+
+### Bug Fixes
+
+* **apa:** never print notes in a reference ([#47](https://github.com/krissen/bibber/issues/47)) ([7fab52a](https://github.com/krissen/bibber/commit/7fab52a968a64bb1cbdc6d24479f1c87eb7f0e72))
+* **apa:** render whole works and whole journal issues in full ([#45](https://github.com/krissen/bibber/issues/45)) ([1a05250](https://github.com/krissen/bibber/commit/1a052501318b6171c4fda0d2db45da7986c0e445))
+
 ## [0.1.4](https://github.com/krissen/bibber/compare/v0.1.3...v0.1.4) (2026-12-14)
 
 

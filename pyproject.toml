@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bibber"
-version = "0.1.4"
+version = "0.1.5"
 description = "APA 7 references from biblatex/BibTeX files, with fuzzy and interactive search (Swedish and English)"
 readme = "README.md"
 # The bundled CSL style is a modified copy under CC BY-SA 3.0; see its header.
