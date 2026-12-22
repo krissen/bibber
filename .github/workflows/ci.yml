@@ -44,5 +44,11 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install bibber into a venv
         run: python -m venv .venv && .venv/bin/pip install -e .
+      # --style chicago renders through pandoc. Pinned: its title casing and
+      # citeproc output change between versions.
+      - name: Install pandoc
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/pandoc.deb" https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-1-amd64.deb
+          sudo dpkg -i "$RUNNER_TEMP/pandoc.deb"
       - name: Run the test suite
         run: ./bibber_test.sh

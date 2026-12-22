@@ -2418,5 +2418,170 @@ PY
 expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True True True)"
 check "listvyn: k nyckel, Enter referens, pil ned, k i filtret text, filtrerad kopiering" "$expected" "$out"
 
+# --- --style chicago (Chicago author-date via pandoc, bibber_csl) ---
+cat > "$TMP/chicago.bib" <<'EOF'
+@collection{Vol2024, editor = {Enstedt, Daniel and Flensner, Karin K.}, title = {Religious literacy in secular education: Perspectives and beyond}, series = {Religious Diversity and Education in Europe}, number = {46}, location = {Münster}, publisher = {Waxmann}, year = {2024}, langid = {english}}
+@incollection{Kap2024, author = {Flensner, Karin K.}, chapter = {10}, crossref = {Vol2024}, pages = {159--176}, title = {Religious empathy}}
+@incollection{Utan2024, author = {Zander, B}, crossref = {Vol2024}, title = {No pages here}}
+@article{Art2020, author = {von Brömssen, Kerstin and Nixon, Graeme and Coburn, C E}, title = {Learning through religion}, journaltitle = {Journal of Beliefs \& Values}, volume = {41}, number = {2}, pages = {165-184}, doi = {https://doi.org/10.1000/x_y}, year = {2020}, langid = {english}}
+@article{Cit2019, author = {Farrell, Ann}, title = {“What the hell is this?” Role negotiation}, journaltitle = {AERA Open}, volume = {5}, year = {2019}, langid = {english}}
+@book{Smart1968, author = {Smart, Ninian}, title = {Secular education}, publisher = {Faber and Faber}, location = {London}, year = {1968}, langid = {english}}
+@book{Sv2015, author = {Thurfjell, David}, title = {Det gudlösa folket: de postkristna svenskarna och Lagerl{\"o}f}, title_translation_en = {The godless people through time}, publisher = {Molin \& Sorgenfrei}, year = {2015}, langid = {swedish}}
+@book{Nolang2015, author = {Ek, Bo}, title = {Det gudlösa folket och Lagerl{\"o}f}, publisher = {F}, year = {2015}}
+@phdthesis{Dr2020, author = {Niemi, Kristian}, title = {Religion through 'mirroring'}, institution = {Stockholm University, Department of Humanities and Social Sciences Education}, publisher = {Stockholm University}, series = {Serie}, number = {7}, url = {http://urn.kb.se/resolve?urn=urn:nbn:se:su:diva-1}, year = {2020}, langid = {english}}
+@phdthesis{Dr2015, author = {Kittelmann Flensner, Karin}, title = {Religious education}, institution = {Göteborgs universitet}, publisher = {Department of Literature, History of Ideas, and Religion, University of Gothenburg}, year = {2015}, langid = {english}}
+@thesis{Lic2014, author = {Berg, Ann}, title = {Study visits}, type = {licentiatethesis}, institution = {Karlstad University}, year = {2014}, langid = {english}}
+@book{Same2010b, author = {Alm, Eva}, title = {Zebra}, publisher = {F}, year = {2010}, langid = {english}}
+@book{Same2010a, author = {Alm, Eva}, title = {Apple}, publisher = {F}, year = {2010}, langid = {english}}
+@article{Tysk2025, author = {Falk, Eva}, title = {Religious education in Sweden}, journaltitle = {Zeitschrift für Pädagogik und Theologie}, year = {2025}, langid = {english}}
+@article{Gemen2006, author = {Falk, Eva}, title = {Thematic analysis}, journaltitle = {Qualitative research in psychology}, year = {2006}, langid = {english}}
+@collection{SvVol, editor = {Wingård, B}, title = {Livslång nyfikenhet och lärande}, publisher = {HLS}, year = {2006}, langid = {swedish}}
+@incollection{EngKap, author = {Falk, Eva}, crossref = {SvVol}, title = {Participatory research}, pages = {1--9}, year = {2006}, langid = {english}}
+@collection{SvUnder, editor = {Ek, Bo}, title = {Livet under ytan}, publisher = {F}, year = {2001}, langid = {swedish}}
+@collection{EnUnder, editor = {Ek, Bo}, title = {Life under water}, publisher = {F}, year = {2001}, langid = {english}}
+@incollection{EnSv, author = {Falk, Eva}, crossref = {SvUnder}, title = {Living under stress}, pages = {1--2}, langid = {english}}
+@incollection{EnEn, author = {Falk, Eva}, crossref = {EnUnder}, title = {Living under stress}, pages = {1--2}, langid = {english}}
+@incollection{SvSv, author = {Falk, Eva}, crossref = {SvUnder}, title = {Leva under press}, pages = {1--2}, langid = {swedish}}
+@incollection{SvEn, author = {Falk, Eva}, crossref = {EnUnder}, title = {Leva under press}, pages = {1--2}, langid = {swedish}}
+@book{Klamrad, author = {Falk, Eva}, title = {The {BEYOND} project and life {beyond {the} city} through time}, publisher = {F}, year = {2001}, langid = {english}}
+@phdthesis{DrTva, author = {Falk, Eva}, title = {Two fields}, institution = {Department of History}, school = {Uppsala University}, year = {2001}, langid = {english}}
+@phdthesis{DrBada, author = {Falk, Eva}, title = {Two names}, institution = {Stockholm University}, school = {Stockholms universitet}, publisher = {Department Press}, year = {2001}, langid = {english}}
+@book{Citat, author = {Falk, Eva}, title = {'Through' the 'quoted' glass: a 'don't know' answer}, publisher = {F}, year = {2002}, langid = {english}}
+@article{Forhand, author = {Falk, Eva}, title = {Early}, journaltitle = {J}, doi = {10.1/a\_b}, year = {2001}, langid = {english}}
+@book{Apostrof, author = {Falk, Eva}, title = {The '90s and the students' voice about 50% more}, publisher = {F}, year = {2001}, langid = {english}}
+@legislation{Lag, title = {Skollag}, number = {2010:800}, year = {2010}}
+@periodical{Nummer, title = {Bedre Skole}, volume = {35}, year = {2023}}
+EOF
+chi() { "$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chicago.bib" "$@" 2>"$TMP/chi.err"; }
+cat > "$TMP/chicago.expected" <<'EOF'
+Berg, Ann. 2014. “Study Visits.” Licentiate thesis, Karlstad University.
+Brömssen, Kerstin von, Graeme Nixon, and C. E. Coburn. 2020. “Learning Through Religion.” *Journal of Beliefs & Values* 41 (2): 165–84. https://doi.org/10.1000/x_y.
+Ek, Bo. 2015. *Det Gudlösa Folket Och Lagerlöf*. F.
+Farrell, Ann. 2019. “‘What the Hell Is This?’ Role Negotiation.” *AERA Open* 5.
+Flensner, Karin K. 2024. “Religious Empathy.” Chap. 10 in *Religious Literacy in Secular Education: Perspectives and Beyond*, edited by Daniel Enstedt and Karin K. Flensner, 159–76. Religious Diversity and Education in Europe 46. Waxmann.
+Kittelmann Flensner, Karin. 2015. “Religious Education.” PhD thesis, Department of Literature, History of Ideas, and Religion, University of Gothenburg.
+Niemi, Kristian. 2020. “Religion Through ‘Mirroring’.” PhD thesis, Department of Humanities and Social Sciences Education, Stockholm University. http://urn.kb.se/resolve?urn=urn:nbn:se:su:diva-1.
+Smart, Ninian. 1968. *Secular Education*. Faber and Faber.
+Thurfjell, David. 2015. *Det gudlösa folket: de postkristna svenskarna och Lagerlöf [The godless people through time]*. Molin & Sorgenfrei.
+Zander, B. 2024. “No Pages Here.” In *Religious Literacy in Secular Education: Perspectives and Beyond*, edited by Daniel Enstedt and Karin K. Flensner. Religious Diversity and Education in Europe 46. Waxmann.
+EOF
+out="$(chi -k Smart1968 Sv2015 Kap2024 Utan2024 Art2020 Cit2019 Nolang2015 Dr2020 Dr2015 Lic2014)"
+check "chicago: listan i stilens ordning och form" "$(cat "$TMP/chicago.expected")" "$(sed '/^$/d' <<<"$out")"
+err="$(cat "$TMP/chi.err")"
+contains "chicago: saknat langid sägs" "English headline capitals: Nolang2015" "$err"
+contains "chicago: kapitel utan sidor sägs" "without pages in the entry: Utan2024" "$err"
+out="$(chi -k "")"; rc=$?
+check "tom nyckel träffar ingen post" "1:" "$rc:$out"
+lacks "chicago: --no-translation" "[" "$(chi --no-translation -k Sv2015)"
+check "chicago: årssuffix i listläge" "$(printf '%s\n\n%s' 'Alm, Eva. 2010a. *Apple*. F.' 'Alm, Eva. 2010b. *Zebra*. F.')" \
+    "$(chi -q Zebra -q Apple --no-interactive)"
+out="$(chi -n 2 Alm)"
+check "chicago: -n sätts i ett anrop" $'Alm, Eva. 2010a. *Apple*. F.\nAlm, Eva. 2010b. *Zebra*. F.' "$(sort <<<"$out")"
+check "chicago: -n behåller träffordningen" "$("$PY" "$BIBBER" --lang en -b "$TMP/chicago.bib" -n 2 --key-only Alm)" \
+    "$(sed -E 's/.*Apple.*/Same2010a/;s/.*Zebra.*/Same2010b/' <<<"$out")"
+chi -1 Ek gudlösa Lagerlöf >/dev/null
+contains "chicago: -1 varnar som -k" "Nolang2015" "$(cat "$TMP/chi.err")"
+check "chicago: -1" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber." "$(chi -1 Smart1968)"
+check "chicago: tidskriftens egna versaler behålls" "Falk, Eva. 2025. “Religious Education in Sweden.” *Zeitschrift für Pädagogik und Theologie*." "$(chi -k Tysk2025)"
+check "chicago: gement tidskriftsnamn får rubrikversal" "Falk, Eva. 2006. “Thematic Analysis.” *Qualitative Research in Psychology*." "$(chi -k Gemen2006)"
+check "chicago: engelskt kapitel i svensk bok" "Falk, Eva. 2006. “Participatory Research.” In *Livslång nyfikenhet och lärande*, edited by B. Wingård, 1–9. HLS." "$(chi -k EngKap)"
+# Versaler: textens språk × bokens språk, och klamrat som lämnas orört.
+while IFS='|' read -r k text book; do
+    check "chicago: versaler $k" "Falk, Eva. 2001. “$text.” In *$book*, edited by Bo Ek, 1–2. F." "$(chi -k "$k")"
+done <<'EOF'
+EnSv|Living Under Stress|Livet under ytan
+EnEn|Living Under Stress|Life Under Water
+SvSv|Leva under press|Livet under ytan
+SvEn|Leva under press|Life under water
+EOF
+check "chicago: klamrat behåller sin form" "Falk, Eva. 2001. *The BEYOND Project and Life beyond the city Through Time*. F." "$(chi -k Klamrad)"
+check "chicago: enhet och lärosäte i var sitt fält" "Falk, Eva. 2001. “Two Fields.” PhD thesis, Department of History, Uppsala University." "$(chi -k DrTva)"
+check "chicago: lärosätet en gång, inget förlag" "Falk, Eva. 2001. “Two Names.” PhD thesis, Stockholm University." "$(chi -k DrBada)"
+# headline() arbetar på LaTeX-källtext: varje form in och ut.
+out="$("$PY" - "$BIBBER" 2>&1 <<'PY'
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
+import bibber_csl
+for raw, want in [
+    (r"a 'quoted' word", r"a ‘quoted’ word"),
+    (r"'one' and 'two'", r"‘one’ and ‘two’"),
+    (r"through 'mirroring'", r"{Through} ‘mirroring’"),
+    (r"a 'don't know' answer", r"a ‘don't know’ answer"),
+    (r"the 'caf\'e' view", r"the ‘caf\'e’ view"),
+    (r"rock 'n' roll", None),
+    (r"through '90s", r"{Through} '90s"),
+    (r"The '90s and the students' voice", None),
+    (r"WITHIN and WITHOUT", r"{WITHIN} and {WITHOUT}"),
+    (r"The caf\'{e} and resum\'{e}", None),
+    (r"The caf{\'e} and resum{\'e}", None),
+    (r"\'Etude and \'etude", None),
+    (r"``one'' and ``two''", None),
+    (r"teachers' and students' views", None),
+    (r"it's the child's", None),
+    (r"{BEYOND} and {a {beyond} b}", None),
+    (r"\& about", r"\& {About}"),
+]:
+    got = bibber_csl.headline(raw)
+    if got != (want or raw):
+        print("FEL", raw, "->", got)
+print("klar")
+PY
+)"
+check "chicago: headline() bevarar LaTeX" "klar" "$out"
+check "chicago: artikel utan volym kallas inte förhandspublicerad" "Falk, Eva. 2001. “Early.” *J*. https://doi.org/10.1/a_b." "$(chi -k Forhand)"
+cat > "$TMP/procent.bib" <<'EOF'
+@book{Procent, author = {Falk, Eva}, title = {Varför 50% av 20\% räcker}, title_translation_en = {Why 50% is enough}, publisher = {100% Förlag}, year = {2003}, langid = {swedish}}
+EOF
+check "oskyddat % kapar inget fält (apa)" "Falk, E. (2003). *Varför 50% av 20% räcker* [Why 50% is enough]. 100% Förlag." "$("$PY" "$BIBBER" --lang en -b "$TMP/procent.bib" -k Procent 2>/dev/null)"
+check "oskyddat % kapar inget fält (chicago)" "Falk, Eva. 2003. *Varför 50% av 20% räcker [Why 50% is enough]*. 100% Förlag." "$("$PY" "$BIBBER" --lang en --style chicago -b "$TMP/procent.bib" -k Procent 2>/dev/null)"
+check "chicago: citat i titel" "Falk, Eva. 2002. *“Through” the “Quoted” Glass: A “Don’t Know” Answer*. F." "$(chi -k Citat)"
+check "chicago: apostrofer och % i titel" "Falk, Eva. 2001. *The ’90s and the Students’ Voice About 50% More*. F." "$(chi -k Apostrof)"
+grep -vE '^@(legislation|periodical)' "$TMP/chicago.bib" > "$TMP/chicago_ok.bib"
+out="$("$PY" "$ROOT/tools/check_added_text.py" "$TMP/chicago_ok.bib" 2>&1)"; rc=$?
+check "chicago: inget ord utan täckning i posten" "0:" "$rc:$out"
+out="$("$PY" - "$BIBBER" "$TMP/chicago.bib" 2>/dev/null <<'PY'
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
+import bibber as m
+m.load_bibtex([sys.argv[2]])
+m.STYLE, m.LANGUAGE = "chicago", "en"
+copied = []
+m.copy_to_clipboard = copied.append
+m.last_shown_results = [{"key": "Lag"}, {"key": "Smart1968"}]
+m._do_copy(0)
+m._do_copy(1)
+print(len(copied))
+PY
+)"
+contains "chicago: misslyckad kopiering sägs" "could not be rendered" "$out"
+check "chicago: sessionen fortsätter och bara den andra kopieras" "1" "$(tail -1 <<<"$out")"
+for k in Lag Nummer; do
+    out="$(chi -k Smart1968 "$k")"; rc=$?
+    check "chicago: $k vägras, ingen påhittad form" "1:" "$rc:$out"
+    contains "chicago: $k namnges" "no sourced form for this entry type: $k" "$(cat "$TMP/chi.err")"
+done
+for f in apa bib; do
+    out="$(chi -f "$f" -k Smart1968)"; rc=$?
+    check "chicago: -f $f krockar" "2:" "$rc:$out"
+done
+out="$(PATH=/nonexistent "$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chicago.bib" -k Smart1968 2>"$TMP/chi.err")"; rc=$?
+check "chicago: utan pandoc blir det exit 2" "2:" "$rc:$out"
+contains "chicago: pandoc namnges" "requires pandoc" "$(cat "$TMP/chi.err")"
+check "--style apa är förvalet" "$("$PY" "$BIBBER" --lang en -b "$TMP/chicago.bib" -k Kap2024)" \
+    "$("$PY" "$BIBBER" --style apa --lang en -b "$TMP/chicago.bib" -k Kap2024)"
+out="$("$PY" - "$BIBBER" "$TMP/chicago.bib" 2>/dev/null <<'PY'
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
+import bibber as m
+m.load_bibtex([sys.argv[2]])
+m.STYLE = "chicago"
+print(m._copy_text_for_result({"key": "Smart1968"}))
+PY
+)"
+check "chicago: interaktiv kopiering följer stilen" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber." "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

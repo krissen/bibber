@@ -7,7 +7,8 @@ name = "bibber"
 version = "0.1.4"
 description = "APA 7 references from biblatex/BibTeX files, with fuzzy and interactive search (Swedish and English)"
 readme = "README.md"
-license = "Apache-2.0"
+# The bundled CSL style is a modified copy under CC BY-SA 3.0; see its header.
+license = "Apache-2.0 AND CC-BY-SA-3.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
@@ -24,3 +25,7 @@ bibber = "bibber:main"
 
 [tool.setuptools]
 py-modules = ["bibber"]
+packages = ["bibber_csl"]
+
+[tool.setuptools.package-data]
+bibber_csl = ["*.csl"]
