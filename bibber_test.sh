@@ -2752,5 +2752,43 @@ check "översatt konferensbidrag" "Ek, B. (2001). Bidrag (E. Dahl, övers.). I *
 check "översatt avhandling" \
     "Ek, B. (2001). *Avhandling* (E. Dahl, övers.) [Doktorsavhandling, Karlstads universitet]. (Originalarbete publicerat 1999)." "$(trun --lang sv -k Avh)"
 
+# Version, diarienummer och konferens
+cat > "$TMP/uppg.bib" <<'BIB'
+@software{Ant, author = {Anthony, L.}, year = {2022}, title = {AntConc}, version = {4.2.0},
+  publisher = {Waseda Universitet}, url = {https://example.org/antconc}}
+@software{Vprefix, author = {Ek, Bo}, year = {2020}, title = {Verktyg}, version = {v2.16}, titleaddon = {Mobilapp}}
+@software{Utan, author = {Ek, Bo}, year = {2020}, title = {Verktyg}}
+@software{Delvis, author = {Ek, Bo}, year = {2020}, title = {Verktyg 14.0}, version = {4.0}}
+@dataset{Data, author = {Ek, Bo}, year = {2020}, title = {Data}, version = {2}, publisher = {Zenodo}}
+@manual{Man, author = {Ek, Bo}, year = {2020}, title = {Handbok}, version = {1.8-3}, edition = {2}}
+@manual{ManTitel, author = {Ek, Bo}, year = {2020}, title = {Handbok (version 9.17)}, version = {9.17}}
+@misc{Preprint, author = {Ek, Bo}, year = {2020}, title = {Preprint}, version = {3}}
+@misc{Beslut, author = {{Skolinspektionen}}, year = {2012}, title = {Beslut om yoga}, number = {Dnr 41-2012:2569}, titleaddon = {Beslut}}
+@misc{AnnatNr, author = {Ek, Bo}, year = {2012}, title = {Sak}, number = {17}}
+@unpublished{Konf, author = {Ek, Bo}, year = {2010}, title = {Bidrag}, titleaddon = {Konferensbidrag},
+  eventtitle = {NARST annual conference}, venue = {Philadelphia}, location = {Boston}, url = {https://example.org/k}}
+@misc{KonfMisc, author = {Ek, Bo}, year = {2010}, title = {Bidrag}, eventtitle = {Dagen}}
+@unpublished{Ort, author = {Ek, Bo}, year = {2010}, title = {Manus}, venue = {Lund}}
+@inproceedings{Volym, author = {Ek, Bo}, year = {2010}, title = {Bidrag}, booktitle = {Volymen}, eventtitle = {Dagen}, venue = {Lund}}
+BIB
+urun() { "$PY" "$BIBBER" -b "$TMP/uppg.bib" "$@" 2>/dev/null; }
+check "programvara sv (UU2026apa7programvara)" \
+    "Anthony, L. (2022). *AntConc* (Version 4.2.0) [Programvara]. Waseda Universitet. https://example.org/antconc" "$(urun --lang sv -k Ant)"
+contains "programvara en (UU2026apa7software)" "*AntConc* (Version 4.2.0) [Computer software]." "$(urun --lang en -k Ant)"
+check "programvara: v-prefix bort, egen beskrivning vinner" "Ek, B. (2020). *Verktyg* (Version 2.16) [Mobilapp]." "$(urun --lang sv -k Vprefix)"
+check "programvara utan version" "Ek, B. (2020). *Verktyg* [Programvara]." "$(urun --lang sv -k Utan)"
+check "version: 4.0 är inte samma som 14.0 i titeln" "Ek, B. (2020). *Verktyg 14.0* (Version 4.0) [Programvara]." "$(urun --lang sv -k Delvis)"
+check "dataset med version" "Ek, B. (2020). *Data* (Version 2) [Dataset]. Zenodo." "$(urun --lang en -k Data)"
+check "manual: upplaga och version, ingen påhittad beskrivning" "Ek, B. (2020). *Handbok* (2 uppl.; Version 1.8-3)." "$(urun --lang sv -k Man)"
+check "version som står i titeln upprepas inte" "Ek, B. (2020). *Handbok (version 9.17)*." "$(urun --lang sv -k ManTitel)"
+check "preprintets version skrivs inte ut" "Ek, B. (2020). *Preprint*." "$(urun --lang sv -k Preprint)"
+check "diarienummer efter titeln (LUB2026apa7ovrigt)" "Skolinspektionen. (2012). *Beslut om yoga* (Dnr 41-2012:2569) [Beslut]." "$(urun --lang sv -k Beslut)"
+check "annat nummer skrivs inte ut" "Ek, B. (2012). *Sak*." "$(urun --lang sv -k AnnatNr)"
+check "konferensbidrag (UU2026apa7konferens)" \
+    "Ek, B. (2010). *Bidrag* [Konferensbidrag]. NARST annual conference, Philadelphia. https://example.org/k" "$(urun --lang sv -k Konf)"
+check "konferens utan plats, @misc" "Ek, B. (2010). *Bidrag*. Dagen." "$(urun --lang sv -k KonfMisc)"
+check "plats utan konferens skrivs inte ut" "Ek, B. (2010). *Manus*." "$(urun --lang sv -k Ort)"
+check "publicerad konferensvolym är oförändrad" "Ek, B. (2010). Bidrag. I *Volymen*." "$(urun --lang sv -k Volym)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
