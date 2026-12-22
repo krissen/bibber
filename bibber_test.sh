@@ -2604,6 +2604,12 @@ cat <<'EOF'
 @periodical{Theme, title = {Bedre Skole}, issuetheme = {Den aktive eleven}, volume = {35}, number = {4}, year = {2023}}
 @periodical{Tr, title = {Bedre Skole}, title_translation_en = {Better School}, issuetitle = {Den aktive eleven}, volume = {35}, number = {4}, year = {2023}}
 @periodical{Bara, title = {Bedre Skole}, volume = {35}, number = {4}, year = {2023}}
+@periodical{Special, editor = {Haney, Craig}, title = {Law}, titleaddon = {Special issue}, issuetitle = {Capital punishment}, volume = {10}, number = {4}, year = {2004}}
+@periodical{BaraAddon, title = {Law}, titleaddon = {Suppl.}, volume = {10}, number = {4}, year = {2004}}
+@periodical{UtanTidskrift, volume = {1}, year = {2020}}
+@periodical{BaraTema, issuetitle = {Temat}, volume = {1}, year = {2020}}
+@book{Ny, author = {Ek, Bo}, title = {Bok}, edition = {Nyuppl.}, year = {2001}}
+@book{Jub, author = {Ek, Bo}, title = {Bok}, edition = {Jubileumsupplaga}, year = {2001}}
 @periodical{Egen, editor = {Watson, Roger}, title = {Tidskrift}, titleaddon = {Temanummer}, issuetitle = {Temat}, number = {1}, year = {2019}}
 @periodical{SortB, editor = {Ek, Bo}, title = {Tidskrift}, issuetitle = {Beta}, number = {1}, year = {2016}}
 @periodical{SortA, editor = {Ek, Bo}, title = {Tidskrift}, issuetitle = {Alfa}, number = {2}, year = {2016}}
@@ -2623,7 +2629,7 @@ check "upplaga: 'utgåva' får inget 'uppl.'" "Ek, B. (2001). *Bok* (Reviderad u
 check "upplaga: ordet mitt i texten räcker" "Ek, B. (1998). *Bok* (Sixth Revised Edition 1998)." "$(wrun --lang en -k Sixth)"
 check "upplaga: utan ordet läggs det till" "Ek, B. (2001). *Bok* (Revised ed.)." "$(wrun --lang en -k Rev)"
 check "helt nummer en" \
-    "Gopnik, A., & Tomasello, M. (Eds.). (2020). Life history and learning: How childhood shapes cognition [Special issue]. *Philosophical Transactions*, *375*(1803)." "$(wrun --lang en -k Tema)"
+    "Gopnik, A., & Tomasello, M. (Eds.). (2020). Life history and learning: How childhood shapes cognition. *Philosophical Transactions*, *375*(1803)." "$(wrun --lang en -k Tema)"
 check "helt nummer sv, utan egen titel" \
     "Watson, R. (Red.). (2019). [Tidskriftsnummer]. *Journal of Advanced Nursing*, *75*(3)." "$(wrun --lang sv -k Otitlat)"
 check "helt nummer en, utan egen titel: ingen beteckning" \
@@ -2632,7 +2638,17 @@ check "helt nummer utan redaktör: temat på författarplatsen" \
     "Den aktive eleven [Tidskriftsnummer]. (2023). *Bedre Skole*, *35*(4)." "$(wrun --lang sv -k Theme)"
 check "helt nummer utan redaktör och titel" "*Bedre Skole*, *35*(4). (2023)." "$(wrun --lang en -k Bara)"
 check "helt nummer: översättningen följer tidskriftens namn, som den översätter" \
-    "Den aktive eleven [Special issue]. (2023). *Bedre Skole* [Better School], *35*(4)." "$(wrun --lang en -k Tr)"
+    "Den aktive eleven. (2023). *Bedre Skole* [Better School], *35*(4)." "$(wrun --lang en -k Tr)"
+check "helt nummer: [Special issue] bara när posten säger det" \
+    "Haney, C. (Ed.). (2004). Capital punishment [Special issue]. *Law*, *10*(4)." "$(wrun --lang en -k Special)"
+check "helt nummer utan redaktör och titel, sv: tidskriften på författarplatsen" \
+    "*Bedre Skole*, *35*(4) [Tidskriftsnummer]. (2023)." "$(wrun --lang sv -k Bara)"
+check "helt nummer utan redaktör och titel, egen beteckning" \
+    "*Law*, *10*(4) [Suppl.]. (2004)." "$(wrun --lang en -k BaraAddon)"
+check "helt nummer utan tidskriftsnamn: ingen tom kursiv" "Unknown. (2020). Untitled. *1*." "$(wrun --lang en -k UtanTidskrift)"
+check "helt nummer med bara tema" "Temat. (2020). *1*." "$(wrun --lang en -k BaraTema)"
+check "upplaga: sammansättning på -uppl." "Ek, B. (2001). *Bok* (Nyuppl.)." "$(wrun --lang sv -k Ny)"
+check "upplaga: sammansättning på -upplaga" "Ek, B. (2001). *Bok* (Jubileumsupplaga)." "$(wrun --lang sv -k Jub)"
 check "helt nummer: postens egen beteckning vinner" \
     "Watson, R. (Red.). (2019). Temat [Temanummer]. *Tidskrift*, (1)." "$(wrun --lang sv -k Egen)"
 check "helt nummer: listan sorteras och får suffix efter numrets titel" \
