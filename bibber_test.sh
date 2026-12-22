@@ -2629,6 +2629,21 @@ check "opublicerat: ingen påhittad beskrivning" "Wikipedia. (2011). *Helgon*." 
 check "upplaga: 'utgåva' får inget 'uppl.'" "Ek, B. (2001). *Bok* (Reviderad utgåva)." "$(wrun --lang sv -k Utg)"
 check "upplaga: ordet mitt i texten räcker" "Ek, B. (1998). *Bok* (Sixth Revised Edition 1998)." "$(wrun --lang en -k Sixth)"
 check "upplaga: utan ordet läggs det till" "Ek, B. (2001). *Bok* (Revised ed.)." "$(wrun --lang en -k Rev)"
+# Alla former av upplageordet, och ord som bara liknar det
+out="$("$PY" - "$BIBBER" 2>&1 <<'PY'
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
+import bibber as m
+m.LANGUAGE = "sv"
+har = ["2 uppl.", "2 uppl", "Andra upplagan", "Första upplagan, tredje tryckningen", "Nyuppl.",
+       "Jubileumsupplaga", "Reviderad utgåva", "Nyutgåva", "Nynorsk utg.", "3. utgave", "2. udgave",
+       "2. opplag", "2. oplag", "2nd ed.", "2nd edn", "Revised edition.", "Sixth Revised Edition 1998"]
+saknar = ["Revised", "Student supplement", "Expedition", "Med supplement", "Limited", "Utgången", "3 rev."]
+print([x for x in har if m._edition(x) != x], [x for x in saknar if m._edition(x) != x + " uppl."])
+PY
+)"
+check "upplaga: matris över ordformer" "[] []" "$out"
 check "helt nummer en" \
     "Gopnik, A., & Tomasello, M. (Eds.). (2020). Life history and learning: How childhood shapes cognition. *Philosophical Transactions*, *375*(1803)." "$(wrun --lang en -k Tema)"
 check "helt nummer sv, utan egen titel" \

@@ -897,6 +897,14 @@ def _page_label(pp):
     return lab["page"]
 
 
+# Ett ord som redan säger att det är en upplaga, även sammansatt ('Nyuppl.',
+# 'Jubileumsupplaga') och på norska och danska ('utgave', 'udgave', 'opplag').
+# Hela ord: 'supplement', 'expedition' och 'Revised' räknas inte.
+_EDITION_WORD = re.compile(
+    r"\b(?:\w*(?:uppl|upplag\w+|utg|utg[åa]v\w+|udgav\w+|opp?lag\w*)|edition(?:en|s)?|edn?|eds)\b",
+    re.IGNORECASE)
+
+
 def _edition(raw):
     """'2' → '2 uppl.' / '2nd ed.'; fritext lämnas som den är."""
     raw = safe_latex_to_text(raw or "").strip()
@@ -909,8 +917,7 @@ def _edition(raw):
         n = int(raw)
         suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
         return f"{n}{suffix} {lab['edition']}"
-    # Ordet finns redan: 'Reviderad utgåva', 'Nyuppl.', 'Sixth Revised Edition 1998'
-    if re.search(r"uppl|utg|edition|\beds?\b", raw, re.IGNORECASE):
+    if _EDITION_WORD.search(raw):
         return raw
     return f"{raw} {lab['edition']}"
 
