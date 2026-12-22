@@ -1606,6 +1606,16 @@ def _csl_record(key, entry):
                 # preposition vänder pandoc annars det inledande fel.
                 rec[field] = re.sub(r"(?<!\w)'([^']+)'(?!\w)", r"‘\1’", rec[field])
                 rec[field] = bibber_csl.headline_prepositions(rec[field])
+    # langid gäller texten, inte det den står i. Ett tidskriftsnamn som redan har
+    # versaler inne i namnet behåller dem ("Zeitschrift für Pädagogik und
+    # Theologie"), och en bok på annat språk behåller sin titel som den är.
+    for field in ("journaltitle", "journal"):
+        if re.search(r"\s\W*[A-ZÅÄÖ]", rec.get(field, "")):
+            rec[field] = "{" + rec[field] + "}"
+    if not _csl_english(parent):
+        for field in ("booktitle", "booksubtitle"):
+            if rec.get(field):
+                rec[field] = "{" + rec[field] + "}"
     translation = _translation(entry, key, lang="en")
     if translation:
         # Klamrarna skyddar översättningens egna versaler.

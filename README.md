@@ -88,7 +88,7 @@ In the interactive mode, `nyckel <index>` (Swedish) or `key <index>` (English) c
 `--style apa` is the default. `--style chicago` prints Chicago author-date (18th edition) and needs [pandoc](https://pandoc.org) on `$PATH` (tested with 3.15). The references are always in English; `--lang` only affects bibber's messages. bibber looks up the entries, resolves crossrefs and corrects the fields, and pandoc formats them with the CSL file in `bibber_csl/`. A list from `-k`, `--keys` or `-q` comes in the style's own order, since the year suffixes follow it.
 
 - **Chapter pages** are printed, which the official 18th edition CSL file does not do: `edited by X, 159–76. Publisher.` Place of publication is left out.
-- **Titles** without a `langid`, or with an English one, get headline capitals. Titles in other languages keep the casing in the data, so set `langid` on them. bibber names the entries that lack it on stderr.
+- **Titles** without a `langid`, or with an English one, get headline capitals. Titles in other languages keep the casing in the data, so set `langid` on them. For a chapter in a book in another language, set it on both. A journal name keeps the capitals it has. bibber names the entries that lack it on stderr.
 - **Missing data** is never filled in. A chapter without `pages` is printed without them and named on stderr.
 - **Theses** are printed as `PhD thesis, <department>, <university>`, without `series` and `number`.
 - **Refused entry types.** `@legislation` and `@periodical` stop the run with exit code 1, because the CSL style gives them a wrong form (it cites every statute as a US public law).

@@ -2433,6 +2433,10 @@ cat > "$TMP/chicago.bib" <<'EOF'
 @thesis{Lic2014, author = {Berg, Ann}, title = {Study visits}, type = {licentiatethesis}, institution = {Karlstad University}, year = {2014}, langid = {english}}
 @book{Same2010b, author = {Alm, Eva}, title = {Zebra}, publisher = {F}, year = {2010}, langid = {english}}
 @book{Same2010a, author = {Alm, Eva}, title = {Apple}, publisher = {F}, year = {2010}, langid = {english}}
+@article{Tysk2025, author = {Falk, Eva}, title = {Religious education in Sweden}, journaltitle = {Zeitschrift für Pädagogik und Theologie}, year = {2025}, langid = {english}}
+@article{Gemen2006, author = {Falk, Eva}, title = {Thematic analysis}, journaltitle = {Qualitative research in psychology}, year = {2006}, langid = {english}}
+@collection{SvVol, editor = {Wingård, B}, title = {Livslång nyfikenhet och lärande}, publisher = {HLS}, year = {2006}, langid = {swedish}}
+@incollection{EngKap, author = {Falk, Eva}, crossref = {SvVol}, title = {Participatory research}, pages = {1--9}, year = {2006}, langid = {english}}
 @legislation{Lag, title = {Skollag}, number = {2010:800}, year = {2010}}
 @periodical{Nummer, title = {Bedre Skole}, volume = {35}, year = {2023}}
 EOF
@@ -2460,6 +2464,9 @@ lacks "chicago: --no-translation" "[" "$(chi --no-translation -k Sv2015)"
 check "chicago: årssuffix i listläge" "$(printf '%s\n\n%s' 'Alm, Eva. 2010a. *Apple*. F.' 'Alm, Eva. 2010b. *Zebra*. F.')" \
     "$(chi -q Zebra -q Apple --no-interactive)"
 check "chicago: -1" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber." "$(chi -1 Smart1968)"
+check "chicago: tidskriftens egna versaler behålls" "Falk, Eva. 2025. “Religious Education in Sweden.” *Zeitschrift für Pädagogik und Theologie*." "$(chi -k Tysk2025)"
+check "chicago: gement tidskriftsnamn får rubrikversal" "Falk, Eva. 2006. “Thematic Analysis.” *Qualitative Research in Psychology*." "$(chi -k Gemen2006)"
+check "chicago: engelskt kapitel i svensk bok" "Falk, Eva. 2006. “Participatory Research.” In *Livslång nyfikenhet och lärande*, edited by B. Wingård, 1–9. HLS." "$(chi -k EngKap)"
 for k in Lag Nummer; do
     out="$(chi -k Smart1968 "$k")"; rc=$?
     check "chicago: $k vägras, ingen påhittad form" "1:" "$rc:$out"
