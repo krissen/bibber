@@ -2847,5 +2847,29 @@ while IFS='|' read -r k v t typ want; do
     else contains "version '$v' i '$t' ($typ)" "$want" "$got"; fi
 done < "$TMP/ver.txt"
 
+# Chicago: programvara utan månad och konferensnamn
+cat > "$TMP/chisoft.bib" <<'BIB'
+@software{Ar, author = {Ek, Bo}, year = {2018}, title = {Verktyg}, version = {1.1}, url = {https://example.org}}
+@software{Forlag, author = {Alm, Bo}, year = {2018}, title = {Verktyg}, version = {1.1}, publisher = {Waseda}}
+@software{Orig, author = {Bok, Bo}, year = {2018}, origdate = {2001}, title = {Verktyg}, version = {1.1}}
+@software{Dag, author = {Dahl, Bo}, date = {2018-05-03}, title = {Verktyg}, version = {1.1}}
+@software{Manad, author = {Eng, Bo}, year = {2018}, month = {5}, title = {Verktyg}, version = {1.1}}
+@software{Status, author = {Falk, Bo}, year = {2018}, title = {Verktyg}, version = {1.1}, pubstate = {released}}
+@software{Titel, author = {Gran, Bo}, year = {2018}, title = {Just, Released. Again}, langid = {english}}
+@unpublished{Konf, author = {Holm, Bo}, year = {2008}, title = {Bidrag}, eventtitle = {The Scottish Experience of UNESCO}, venue = {Oslo}}
+BIB
+softexp='Alm, Bo. 2018. *Verktyg*. V. 1.1. Waseda.
+Bok, Bo. (2001) 2018. *Verktyg*. V. 1.1.
+Dahl, Bo. 2018. *Verktyg*. V. 1.1. Released May 3.
+Ek, Bo. 2018. *Verktyg*. V. 1.1. https://example.org.
+Eng, Bo. 2018. *Verktyg*. V. 1.1. Released May.
+Falk, Bo. 2018. *Verktyg*. V. 1.1. Released.
+Gran, Bo. 2018. *Just, Released. Again*.
+Holm, Bo. 2008. “Bidrag.” The Scottish Experience of UNESCO, Oslo.'
+check "chicago: 'released' bara före ett datum, konferensnamnets versaler" "$softexp" \
+    "$("$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chisoft.bib" -k Ar -k Forlag -k Orig -k Dag -k Manad -k Status -k Titel -k Konf 2>/dev/null | sed '/^$/d')"
+check "chicago: en ensam post går samma väg" "Ek, Bo. 2018. *Verktyg*. V. 1.1. https://example.org." \
+    "$("$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chisoft.bib" -k Ar 2>/dev/null)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1820,8 +1820,9 @@ def _csl_record(key, entry):
         for field in ("school", "publisher", "series", "number"):
             rec.pop(field, None)
         rec.update(entrytype="thesis", type=label, institution=bibber_csl.escape(institution))
-    # Klamrarna håller ihop namnet: "Faber and Faber" är ett förlag, inte två.
-    for field in ("publisher", "institution", "organization"):
+    # Klamrarna håller ihop namnet: "Faber and Faber" är ett förlag, inte två. Ett
+    # konferensnamn behåller sina versaler ("The Scottish Experience").
+    for field in ("publisher", "institution", "organization", "eventtitle"):
         if rec.get(field):
             rec[field] = "{" + rec[field] + "}"
     # langid gäller texten, inte boken den står i. I en engelsk post sätter
