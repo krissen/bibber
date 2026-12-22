@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/krissen/bibber/compare/v0.1.6...v0.1.7) (2026-12-22)
+
+
+### Features
+
+* **open:** open the file linked to an entry ([#52](https://github.com/krissen/bibber/issues/52)) ([e02dd56](https://github.com/krissen/bibber/commit/e02dd56488006da4ead9c1a4fd4bfdeb822d2b46))
+
 ## [0.1.6](https://github.com/krissen/bibber/compare/v0.1.5...v0.1.6) (2026-12-22)
 
 
