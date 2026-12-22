@@ -85,9 +85,9 @@ In the interactive mode, `nyckel <index>` (Swedish) or `key <index>` (English) c
 
 ### Styles
 
-`--style apa` is the default. `--style chicago` prints Chicago author-date (18th edition), always in English whatever `--lang` says, and needs [pandoc](https://pandoc.org) on `$PATH` (tested with 3.15). bibber looks up the entries, resolves crossrefs and tidies the fields; pandoc sets them with the CSL file in `bibber_csl/`. A list from `-k`, `--keys` or `-q` comes in the style's own order, since the year suffixes follow it.
+`--style apa` is the default. `--style chicago` prints Chicago author-date (18th edition) and needs [pandoc](https://pandoc.org) on `$PATH` (tested with 3.15). The references are always in English; `--lang` only affects bibber's messages. bibber looks up the entries, resolves crossrefs and corrects the fields, and pandoc formats them with the CSL file in `bibber_csl/`. A list from `-k`, `--keys` or `-q` comes in the style's own order, since the year suffixes follow it.
 
-- **Chapter pages** are printed, unlike in the unmodified 18th edition style: `edited by X, 159–76. Publisher.` Place of publication is left out.
+- **Chapter pages** are printed, which the official 18th edition CSL file does not do: `edited by X, 159–76. Publisher.` Place of publication is left out.
 - **Titles** without a `langid`, or with an English one, get headline capitals. Titles in other languages keep the casing in the data, so set `langid` on them. bibber names the entries that lack it on stderr.
 - **Missing data** is never filled in. A chapter without `pages` is printed without them and named on stderr.
 - **Theses** are printed as `PhD thesis, <department>, <university>`, without `series` and `number`.
