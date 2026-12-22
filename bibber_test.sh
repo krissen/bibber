@@ -2437,6 +2437,13 @@ cat > "$TMP/chicago.bib" <<'EOF'
 @article{Gemen2006, author = {Falk, Eva}, title = {Thematic analysis}, journaltitle = {Qualitative research in psychology}, year = {2006}, langid = {english}}
 @collection{SvVol, editor = {Wingård, B}, title = {Livslång nyfikenhet och lärande}, publisher = {HLS}, year = {2006}, langid = {swedish}}
 @incollection{EngKap, author = {Falk, Eva}, crossref = {SvVol}, title = {Participatory research}, pages = {1--9}, year = {2006}, langid = {english}}
+@collection{SvUnder, editor = {Ek, Bo}, title = {Livet under ytan}, publisher = {F}, year = {2001}, langid = {swedish}}
+@collection{EnUnder, editor = {Ek, Bo}, title = {Life under water}, publisher = {F}, year = {2001}, langid = {english}}
+@incollection{EnSv, author = {Falk, Eva}, crossref = {SvUnder}, title = {Living under stress}, pages = {1--2}, langid = {english}}
+@incollection{EnEn, author = {Falk, Eva}, crossref = {EnUnder}, title = {Living under stress}, pages = {1--2}, langid = {english}}
+@incollection{SvSv, author = {Falk, Eva}, crossref = {SvUnder}, title = {Leva under press}, pages = {1--2}, langid = {swedish}}
+@incollection{SvEn, author = {Falk, Eva}, crossref = {EnUnder}, title = {Leva under press}, pages = {1--2}, langid = {swedish}}
+@book{Klamrad, author = {Falk, Eva}, title = {The {BEYOND} project and life {beyond {the} city} through time}, publisher = {F}, year = {2001}, langid = {english}}
 @legislation{Lag, title = {Skollag}, number = {2010:800}, year = {2010}}
 @periodical{Nummer, title = {Bedre Skole}, volume = {35}, year = {2023}}
 EOF
@@ -2467,6 +2474,16 @@ check "chicago: -1" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber."
 check "chicago: tidskriftens egna versaler behålls" "Falk, Eva. 2025. “Religious Education in Sweden.” *Zeitschrift für Pädagogik und Theologie*." "$(chi -k Tysk2025)"
 check "chicago: gement tidskriftsnamn får rubrikversal" "Falk, Eva. 2006. “Thematic Analysis.” *Qualitative Research in Psychology*." "$(chi -k Gemen2006)"
 check "chicago: engelskt kapitel i svensk bok" "Falk, Eva. 2006. “Participatory Research.” In *Livslång nyfikenhet och lärande*, edited by B. Wingård, 1–9. HLS." "$(chi -k EngKap)"
+# Versaler: textens språk × bokens språk, och klamrat som lämnas orört.
+while IFS='|' read -r k text book; do
+    check "chicago: versaler $k" "Falk, Eva. 2001. “$text.” In *$book*, edited by Bo Ek, 1–2. F." "$(chi -k "$k")"
+done <<'EOF'
+EnSv|Living Under Stress|Livet under ytan
+EnEn|Living Under Stress|Life Under Water
+SvSv|Leva under press|Livet under ytan
+SvEn|Leva under press|Life under water
+EOF
+check "chicago: klamrat behåller sin form" "Falk, Eva. 2001. *The BEYOND Project and Life beyond the city Through Time*. F." "$(chi -k Klamrad)"
 for k in Lag Nummer; do
     out="$(chi -k Smart1968 "$k")"; rc=$?
     check "chicago: $k vägras, ingen påhittad form" "1:" "$rc:$out"

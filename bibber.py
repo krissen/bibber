@@ -1599,23 +1599,22 @@ def _csl_record(key, entry):
     for field in ("publisher", "institution", "organization"):
         if rec.get(field):
             rec[field] = "{" + rec[field] + "}"
+    # langid gäller texten, inte boken den står i. I en engelsk post sätter
+    # pandoc rubrikversal på alla titlar, så en bok på annat språk klamras och
+    # behåller sin titel som den är. En post på annat språk lämnas orörd.
     if _csl_english(rec):
-        for field in ("title", "subtitle", "booktitle", "booksubtitle"):
-            if rec.get(field):
-                # Raka citattecken görs typografiska här: intill en skyddad
-                # preposition vänder pandoc annars det inledande fel.
-                rec[field] = re.sub(r"(?<!\w)'([^']+)'(?!\w)", r"‘\1’", rec[field])
-                rec[field] = bibber_csl.headline_prepositions(rec[field])
-    # langid gäller texten, inte det den står i. Ett tidskriftsnamn som redan har
-    # versaler inne i namnet behåller dem ("Zeitschrift für Pädagogik und
-    # Theologie"), och en bok på annat språk behåller sin titel som den är.
+        english = ["title", "subtitle"]
+        book = ["booktitle", "booksubtitle"]
+        if _csl_english(parent):
+            english += book
+        else:
+            rec.update({f: "{" + rec[f] + "}" for f in book if rec.get(f)})
+        rec.update({f: bibber_csl.headline(rec[f]) for f in english if rec.get(f)})
+    # Ett tidskriftsnamn som redan har versaler inne i namnet behåller dem
+    # ("Zeitschrift für Pädagogik und Theologie").
     for field in ("journaltitle", "journal"):
         if re.search(r"\s\W*[A-ZÅÄÖ]", rec.get(field, "")):
             rec[field] = "{" + rec[field] + "}"
-    if not _csl_english(parent):
-        for field in ("booktitle", "booksubtitle"):
-            if rec.get(field):
-                rec[field] = "{" + rec[field] + "}"
     translation = _translation(entry, key, lang="en")
     if translation:
         # Klamrarna skyddar översättningens egna versaler.

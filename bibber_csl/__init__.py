@@ -38,9 +38,20 @@ def escape(text):
     return re.sub(r"([&%$#_{}])", r"\\\1", text)
 
 
-def headline_prepositions(raw):
-    """Skyddar långa prepositioner som versala i en engelsk titel."""
-    return _LONG_PREPOSITIONS.sub(lambda m: "{" + m[0][0].upper() + m[0][1:].lower() + "}", raw)
+def headline(raw):
+    """Förbereder en engelsk titel för pandocs rubrikversal.
+
+    Långa prepositioner skyddas som versala. Det som redan står inom klamrar
+    har författaren skyddat, och det lämnas som det är."""
+    # Raka citattecken görs typografiska här: intill en skyddad preposition
+    # vänder pandoc annars det inledande fel.
+    raw = re.sub(r"(?<!\w)'([^']+)'(?!\w)", r"‘\1’", raw)
+    out, depth = [], 0
+    for part in re.split(r"([{}])", raw):
+        depth += {"{": 1, "}": -1}.get(part, 0)
+        out.append(part if depth else _LONG_PREPOSITIONS.sub(
+            lambda m: "{" + m[0].capitalize() + "}", part))
+    return "".join(out)
 
 
 def _text(inlines):
