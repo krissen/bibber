@@ -901,7 +901,7 @@ def _page_label(pp):
 # 'Jubileumsupplaga') och på norska och danska ('utgave', 'udgave', 'opplag').
 # Hela ord: 'supplement', 'expedition' och 'Revised' räknas inte.
 _EDITION_WORD = re.compile(
-    r"\b(?:\w*(?:uppl|upplag\w+|utg|utg[åa]v\w+|udgav\w+|opp?lag\w*)|edition(?:en|s)?|edn?|eds)\b",
+    r"\b(?:\w*(?:uppl|upplag\w+|utg|utg[åa]v\w+|udg|udgav\w+|opp?l(?:ag\w*)?)|\d*(?:edition(?:en|s)?|edn?|eds))\b",
     re.IGNORECASE)
 
 

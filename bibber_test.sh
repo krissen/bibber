@@ -2638,7 +2638,7 @@ import bibber as m
 m.LANGUAGE = "sv"
 har = ["2 uppl.", "2 uppl", "Andra upplagan", "Första upplagan, tredje tryckningen", "Nyuppl.",
        "Jubileumsupplaga", "Reviderad utgåva", "Nyutgåva", "Nynorsk utg.", "3. utgave", "2. udgave",
-       "2. opplag", "2. oplag", "2nd ed.", "2nd edn", "Revised edition.", "Sixth Revised Edition 1998"]
+       "2. opplag", "2. oplag", "2. udg.", "2. oppl.", "2. opl.", "2nd ed.", "2ed.", "2nd edn", "Revised edition.", "Sixth Revised Edition 1998"]
 saknar = ["Revised", "Student supplement", "Expedition", "Med supplement", "Limited", "Utgången", "3 rev."]
 print([x for x in har if m._edition(x) != x], [x for x in saknar if m._edition(x) != x + " uppl."])
 PY
