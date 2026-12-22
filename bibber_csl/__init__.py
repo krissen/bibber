@@ -79,18 +79,6 @@ def _text(inlines):
     return "".join(out)
 
 
-def _drop_bare_released(text, entry):
-    """Stilen skriver "released" före programvarans datum ("Released May 3").
-    Har datumet bara ett år står det redan efter författaren, och ordet blir
-    ensamt kvar; CSL kan inte avgöra om datumet har en månad. En status som
-    posten själv anger (pubstate) rörs inte."""
-    if (entry.get("entrytype", "").lower() != "software" or entry.get("pubstate")
-            or entry.get("month") or re.match(r"\s*-?\d{4}-\d", entry.get("date", ""))):
-        return text
-    head, sep, tail = text.rpartition("eleased.")
-    return re.sub(r"[.,] [Rr]$", ".", head) + tail if sep and re.search(r"[.,] [Rr]$", head) else text
-
-
 def render(entries, style):
     """Sätter posterna och ger {nyckel: referens} i stilens egen ordning.
 
@@ -120,7 +108,6 @@ def render(entries, style):
         for div in block["c"][1]:
             found[ids[div["c"][0][0].removeprefix("ref-")]] = " ".join(
                 _text(b["c"]) for b in div["c"][1]).strip()
-    found = {key: _drop_bare_released(text, entries[key]) for key, text in found.items()}
     missing = [key for key in entries if not found.get(key)]
     if missing:
         raise CslError("pandoc gave no reference for " + ", ".join(missing))
