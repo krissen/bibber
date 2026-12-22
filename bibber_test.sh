@@ -2530,6 +2530,11 @@ PY
 )"
 check "chicago: headline() bevarar LaTeX" "klar" "$out"
 check "chicago: artikel utan volym kallas inte förhandspublicerad" "Falk, Eva. 2001. “Early.” *J*. https://doi.org/10.1/a_b." "$(chi -k Forhand)"
+cat > "$TMP/procent.bib" <<'EOF'
+@book{Procent, author = {Falk, Eva}, title = {Varför 50% av 20\% räcker}, title_translation_en = {Why 50% is enough}, publisher = {100% Förlag}, year = {2003}, langid = {swedish}}
+EOF
+check "oskyddat % kapar inget fält (apa)" "Falk, E. (2003). *Varför 50% av 20% räcker* [Why 50% is enough]. 100% Förlag." "$("$PY" "$BIBBER" --lang en -b "$TMP/procent.bib" -k Procent 2>/dev/null)"
+check "oskyddat % kapar inget fält (chicago)" "Falk, Eva. 2003. *Varför 50% av 20% räcker [Why 50% is enough]*. 100% Förlag." "$("$PY" "$BIBBER" --lang en --style chicago -b "$TMP/procent.bib" -k Procent 2>/dev/null)"
 check "chicago: citat i titel" "Falk, Eva. 2002. *“Through” the “Quoted” Glass: A “Don’t Know” Answer*. F." "$(chi -k Citat)"
 check "chicago: apostrofer och % i titel" "Falk, Eva. 2001. *The ’90s and the Students’ Voice About 50% More*. F." "$(chi -k Apostrof)"
 grep -vE '^@(legislation|periodical)' "$TMP/chicago.bib" > "$TMP/chicago_ok.bib"

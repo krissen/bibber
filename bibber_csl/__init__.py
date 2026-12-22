@@ -44,7 +44,8 @@ def headline(raw):
     Långa prepositioner skyddas som versala. Det som redan står inom klamrar
     har författaren skyddat, och det lämnas som det är."""
     # pandoc läser ett rakt inledande ' som apostrof, så citatpar skrivs ut.
-    # Accenten i \'e, ``…'', '90s och 'n' är inga citat.
+    # shortcut: 'the students' voice' sluter vid students', regeln byts om ett
+    # bibliotek har en sådan titel. Accenten i \'e, ``…'', '90s och 'n' är inga citat.
     raw = re.sub(r"(?<![\w\\'`])'(?!\d|n')((?:[^'`]|\\'|(?<=\w)'(?=\w))+)(?<!\\)'(?![\w'])",
                  r"‘\1’", raw)
     out, depth = [], 0

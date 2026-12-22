@@ -535,9 +535,14 @@ def save_to_cache(data, cache_file, search_index=None):
 _latex_converter = LatexNodes2Text()
 
 
+def _escape_percent(raw):
+    """Ett oskyddat % är en kommentar i LaTeX: resten av fältet föll bort."""
+    return re.sub(r"(?<!\\)%", r"\\%", raw)
+
+
 def safe_latex_to_text(x):
     try:
-        return _latex_converter.latex_to_text(x or "")
+        return _latex_converter.latex_to_text(_escape_percent(x or ""))
     except Exception:
         return x or ""
 
@@ -1586,8 +1591,7 @@ def _csl_record(key, entry):
         if field in ("url", "doi"):
             rec[field] = re.sub(r"\\([&%$#_{}~])", r"\1", value).strip()
         else:
-            # Ett oskyddat % är en kommentar i LaTeX: resten av fältet föll bort.
-            rec[field] = re.sub(r"(?<!\\)%", r"\\%", value)
+            rec[field] = _escape_percent(value)
     if rec.get("pages"):
         rec["pages"] = _pages(rec["pages"]).replace("—", "–")
     parent = (_find_entry(entry.get("crossref", "").strip("{} ")) or (None, {}))[1]
