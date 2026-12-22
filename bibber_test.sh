@@ -2752,5 +2752,100 @@ check "översatt konferensbidrag" "Ek, B. (2001). Bidrag (E. Dahl, övers.). I *
 check "översatt avhandling" \
     "Ek, B. (2001). *Avhandling* (E. Dahl, övers.) [Doktorsavhandling, Karlstads universitet]. (Originalarbete publicerat 1999)." "$(trun --lang sv -k Avh)"
 
+# Version, diarienummer och konferens
+cat > "$TMP/uppg.bib" <<'BIB'
+@software{Ant, author = {Anthony, L.}, year = {2022}, title = {AntConc}, version = {4.2.0},
+  publisher = {Waseda Universitet}, url = {https://example.org/antconc}}
+@software{Vprefix, author = {Ek, Bo}, year = {2020}, title = {Verktyg}, version = {v2.16}, titleaddon = {Mobilapp}}
+@software{Utan, author = {Ek, Bo}, year = {2020}, title = {Verktyg}}
+@software{Delvis, author = {Ek, Bo}, year = {2020}, title = {Verktyg 14.0}, version = {4.0}}
+@dataset{Data, author = {Ek, Bo}, year = {2020}, title = {Data}, version = {2}, publisher = {Zenodo}}
+@manual{Man, author = {Ek, Bo}, year = {2020}, title = {Handbok}, version = {1.8-3}, edition = {2}}
+@manual{ManTitel, author = {Ek, Bo}, year = {2020}, title = {Handbok (version 9.17)}, version = {9.17}}
+@misc{Preprint, author = {Ek, Bo}, year = {2020}, title = {Preprint}, version = {3}}
+@misc{Beslut, author = {{Skolinspektionen}}, year = {2012}, title = {Beslut om yoga}, number = {Dnr 41-2012:2569}, titleaddon = {Beslut}}
+@misc{AnnatNr, author = {Ek, Bo}, year = {2012}, title = {Sak}, number = {17}}
+@unpublished{Konf, author = {Ek, Bo}, year = {2010}, title = {Bidrag}, titleaddon = {Konferensbidrag},
+  eventtitle = {NARST annual conference}, venue = {Philadelphia}, location = {Boston}, url = {https://example.org/k}}
+@misc{KonfMisc, author = {Ek, Bo}, year = {2010}, title = {Bidrag}, eventtitle = {Dagen}}
+@unpublished{Ort, author = {Ek, Bo}, year = {2010}, title = {Manus}, venue = {Lund}}
+@inproceedings{Volym, author = {Ek, Bo}, year = {2010}, title = {Bidrag}, booktitle = {Volymen}, eventtitle = {Dagen}, venue = {Lund}}
+BIB
+urun() { "$PY" "$BIBBER" -b "$TMP/uppg.bib" "$@" 2>/dev/null; }
+check "programvara sv (UU2026apa7programvara)" \
+    "Anthony, L. (2022). *AntConc* (Version 4.2.0) [Programvara]. Waseda Universitet. https://example.org/antconc" "$(urun --lang sv -k Ant)"
+contains "programvara en (UU2026apa7software)" "*AntConc* (Version 4.2.0) [Computer software]." "$(urun --lang en -k Ant)"
+check "programvara: v-prefix bort, egen beskrivning vinner" "Ek, B. (2020). *Verktyg* (Version 2.16) [Mobilapp]." "$(urun --lang sv -k Vprefix)"
+check "programvara utan version" "Ek, B. (2020). *Verktyg* [Programvara]." "$(urun --lang sv -k Utan)"
+check "version: 4.0 är inte samma som 14.0 i titeln" "Ek, B. (2020). *Verktyg 14.0* (Version 4.0) [Programvara]." "$(urun --lang sv -k Delvis)"
+check "dataset med version" "Ek, B. (2020). *Data* (Version 2) [Dataset]. Zenodo." "$(urun --lang en -k Data)"
+check "manual: upplaga och version, ingen påhittad beskrivning" "Ek, B. (2020). *Handbok* (2 uppl.; Version 1.8-3)." "$(urun --lang sv -k Man)"
+check "version som står i titeln upprepas inte" "Ek, B. (2020). *Handbok (version 9.17)*." "$(urun --lang sv -k ManTitel)"
+check "preprintets version skrivs inte ut" "Ek, B. (2020). *Preprint*." "$(urun --lang sv -k Preprint)"
+check "diarienummer efter titeln (LUB2026apa7ovrigt)" "Skolinspektionen. (2012). *Beslut om yoga* (Dnr 41-2012:2569) [Beslut]." "$(urun --lang sv -k Beslut)"
+check "annat nummer skrivs inte ut" "Ek, B. (2012). *Sak*." "$(urun --lang sv -k AnnatNr)"
+check "konferensbidrag (UU2026apa7konferens)" \
+    "Ek, B. (2010). *Bidrag* [Konferensbidrag]. NARST annual conference, Philadelphia. https://example.org/k" "$(urun --lang sv -k Konf)"
+check "konferens utan plats, @misc" "Ek, B. (2010). *Bidrag*. Dagen." "$(urun --lang sv -k KonfMisc)"
+check "plats utan konferens skrivs inte ut" "Ek, B. (2010). *Manus*." "$(urun --lang sv -k Ort)"
+check "publicerad konferensvolym är oförändrad" "Ek, B. (2010). Bidrag. I *Volymen*." "$(urun --lang sv -k Volym)"
+
+# Klamrade ord behåller sin skrivning, var i titeln de än står
+cat > "$TMP/klamrar.bib" <<'BIB'
+@misc{Forst, author = {Ek, Bo}, year = {2020}, title = {{shiny}: ett ramverk}}
+@misc{Kolon, author = {Ek, Bo}, year = {2020}, title = {om verktyg: {ggplot2} i bruk}}
+@misc{Under, author = {Ek, Bo}, year = {2020}, title = {verktyg}, subtitle = {{iOS} i skolan}}
+@misc{Oklamrad, author = {Ek, Bo}, year = {2020}, title = {shiny: ett ramverk}}
+@misc{Dubbel, author = {Ek, Bo}, year = {2020}, title = {{{shiny}: ett ramverk}}}
+@misc{Citat, author = {Ek, Bo}, year = {2020}, title = {\enquote{{shiny}} i bruk}}
+@misc{CitatOklamrad, author = {Ek, Bo}, year = {2020}, title = {\emph{shiny} i bruk}}
+@misc{Accent, author = {Ek, Bo}, year = {2020}, title = {{\'e}cole}}
+@incollection{Bok, author = {Ek, Bo}, year = {2020}, title = {Kapitel}, booktitle = {{knitr} i praktiken}}
+BIB
+krun() { "$PY" "$BIBBER" -b "$TMP/klamrar.bib" --lang sv -k "$1" 2>/dev/null; }
+check "klamrat ord först i titeln" "Ek, B. (2020). *shiny: Ett ramverk*." "$(krun Forst)"
+check "klamrat ord efter kolon" "Ek, B. (2020). *Om verktyg: ggplot2 i bruk*." "$(krun Kolon)"
+check "klamrat ord först i undertiteln" "Ek, B. (2020). *Verktyg: iOS i skolan*." "$(krun Under)"
+check "oklamrat ord får versal" "Ek, B. (2020). *Shiny: Ett ramverk*." "$(krun Oklamrad)"
+check "klamrad accent är inget skyddat ord" "Ek, B. (2020). *École*." "$(krun Accent)"
+check "klamrat ord i boktiteln" "Ek, B. (2020). Kapitel. I *knitr i praktiken*." "$(krun Bok)"
+check "klamrat ord i en helt klamrad titel" "Ek, B. (2020). *shiny: Ett ramverk*." "$(krun Dubbel)"
+contains "klamrat ord inne i ett kommando" "shiny" "$(krun Citat)"
+lacks "klamrat ord inne i ett kommando får inte versal" "Shiny" "$(krun Citat)"
+contains "kommandots egna klamrar skyddar inte" "Shiny" "$(krun CitatOklamrad)"
+# Versionen: värde | titel | typ | väntad parentes ('-' = ingen)
+i=0; : > "$TMP/ver.bib"; : > "$TMP/ver.txt"
+while IFS='|' read -r v t typ want; do
+    i=$((i+1)); echo "@$typ{V$i, author = {Ek, Bo}, year = {2020}, title = {$t}, version = {$v}}" >> "$TMP/ver.bib"
+    printf '%s|%s|%s|%s|%s\n' "V$i" "$v" "$t" "$typ" "$want" >> "$TMP/ver.txt"
+done <<'MATRIS'
+4.2.0|Verktyg|software|(Version 4.2.0)
+v4.2|Verktyg|software|(Version 4.2)
+v. 4.2|Verktyg|software|(Version 4.2)
+ver. 2.1|Verktyg|software|(Version 2.1)
+Version 2.1|Verktyg|software|(Version 2.1)
+Version januari 2024|Verktyg|software|(Version januari 2024)
+vinter 2024|Verktyg|software|(Version vinter 2024)
+2|ggplot2|software|(Version 2)
+2|Verktyg v2beta|software|(Version 2)
+1.8|Verktyg 1.8-3|software|(Version 1.8)
+4.0|Verktyg 14.0|software|(Version 4.0)
+4.0|Verktyg 4.0.1|software|(Version 4.0)
+2.16|Data (release v2.16)|software|-
+9.17|Handbok (version 9.17)|manual|-
+2.0.0|Semantic Versioning 2.0.0|manual|-
+3|Handbok 3.|manual|-
+1|Data|dataset|-
+1.0|Data|dataset|-
+1.1|Data|dataset|(Version 1.1)
+1.0|Verktyg|software|(Version 1.0)
+3|Preprint|misc|-
+MATRIS
+while IFS='|' read -r k v t typ want; do
+    got="$("$PY" "$BIBBER" -b "$TMP/ver.bib" --lang sv -k "$k" 2>/dev/null)"
+    if [ "$want" = "-" ]; then lacks "version '$v' i '$t' ($typ): skrivs inte ut" "* (Version" "$got"
+    else contains "version '$v' i '$t' ($typ)" "$want" "$got"; fi
+done < "$TMP/ver.txt"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

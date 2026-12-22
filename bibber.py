@@ -703,6 +703,8 @@ APA_LABELS = {
         "report_no": "{label} {number}",
         "resreport": "Forskningsrapport", "techreport": "Teknisk rapport",
         "amended": "ändrad t.o.m. {version}",
+        # UU2026apa7programvara; KIB2025apa7 ("(Version 2) [Dataset]")
+        "software": " [Programvara]", "dataset": " [Dataset]",
         # Helt tidskriftsnummer (HV2026apa7artiklar, "Specifikt nummer i en
         # tidskrift").
         "issue": " [Tidskriftsnummer]",
@@ -732,6 +734,8 @@ APA_LABELS = {
         "report_no": "{label} No. {number}",
         "resreport": "Research report", "techreport": "Technical report",
         "amended": "amended up to and including {version}",
+        # UU2026apa7software; KIB2025apa7 ("(Version 2) [Dataset]")
+        "software": " [Computer software]", "dataset": " [Dataset]",
         # Den engelska beteckningen [Special issue] (Radboud2026apa7journals)
         # gäller bara specialnummer. Att numret är ett sådant måste posten säga
         # (titleaddon); ett nummer med tema är inte nödvändigtvis det.
@@ -800,16 +804,30 @@ def _msg(sv, en):
     return sv if LANGUAGE == "sv" else en
 
 
+# Osynligt tecken (WORD JOINER) framför ett klamrat ord, så att
+# versaliseringen inte ser bokstaven. Tas bort innan titeln lämnar _join_title.
+_KEEP_CASE = "\u2060"
+
+
 def _cap_after_colon(text):
     """APA: versal på första bokstaven efter kolon i titel. Inget annat ändras."""
-    return re.sub(r":(\s+)(\W*)(\w)",
+    return re.sub(rf":(\s+)([^\w{_KEEP_CASE}]*)(\w)",
                   lambda m: f":{m.group(1)}{m.group(2)}{m.group(3).upper()}", text)
 
 
+def _mark_protected(raw):
+    """Märker '{shiny}' först i titeln och efter kolon: klamrar skyddar ordets
+    versalisering (Kime2024biblatex320, bibtexcaseprotection), så 'shiny' får
+    inte bli 'Shiny'."""
+    return re.sub(r"((?:^|:\s)(?:\s|\{|\\[A-Za-z]+\{)*)\{(?=[^\W\d_])",
+                  rf"\1{{{_KEEP_CASE}", raw or "")
+
+
 def _join_title(main, sub):
-    """Huvudtitel + undertitel med kolon, första bokstaven versal."""
-    main = safe_latex_to_text(main or "").strip()
-    sub = safe_latex_to_text(sub or "").strip()
+    """Huvudtitel + undertitel med kolon, första bokstaven versal om ordet inte
+    är klamrat."""
+    main = safe_latex_to_text(_mark_protected(main)).strip()
+    sub = safe_latex_to_text(_mark_protected(sub)).strip()
     if sub:
         sub = sub[0].upper() + sub[1:]
         if not main:
@@ -821,7 +839,7 @@ def _join_title(main, sub):
             main = f"{main.rstrip(' :')}: {sub}"
     if main:
         main = main[0].upper() + main[1:]
-    return _cap_after_colon(main)
+    return _cap_after_colon(main).replace(_KEEP_CASE, "")
 
 
 def _unbracket(raw):
@@ -1300,6 +1318,7 @@ def _author_lead(raw):
 WHOLE_WORK_TYPES = {
     "book", "mvbook", "collection", "mvcollection", "proceedings", "mvproceedings",
     "reference", "mvreference", "booklet", "manual", "unpublished",
+    "software", "dataset",
 }
 
 
@@ -1368,6 +1387,40 @@ def _title_paren(*parts):
     """' (a; b)' av de delar som finns: 'övers.; 3 uppl.' (KIB2025apa7)."""
     parts = [p for p in parts if p]
     return f" ({'; '.join(parts)})" if parts else ""
+
+
+def _version(entry, title):
+    """'Version 4.2.0' för programvara, manualer och dataset
+    (UU2026apa7programvara, LUB2026apa7mjukvara, KIB2025apa7). Andra typer har
+    ingen sådan regel: ett preprints versionsnummer skrivs inte ut. För dataset
+    anges versionen från och med den andra (KIB2025apa7). En version som redan
+    står i titeln upprepas inte; den ska då stå som ett eget ord, så att '2' inte
+    hittas i 'ggplot2' eller 'v2beta'."""
+    version = safe_latex_to_text(entry.get("version", "")).strip()
+    version = re.sub(r"^(?:version\s+|ver\.\s*|v(?:er)?\.?\s*(?=\d))", "", version, flags=re.IGNORECASE)
+    if entry.get("entrytype", "").lower() == "dataset" and re.fullmatch(r"1(\.0)*", version):
+        return ""
+    stated = rf"(?<![\w.-])(?:v\.?)?{re.escape(version)}(?![\w-]|\.\w)"
+    if not version or re.search(stated, title, re.IGNORECASE):
+        return ""
+    return f"Version {version}"
+
+
+def _record_number(entry):
+    """'Dnr 41-2012:2569' när `number` är ett diarienummer: det står i parentes
+    efter titeln (LUB2026apa7ovrigt). Andra nummer skrivs inte ut, eftersom
+    posten inte säger vad de är."""
+    number = safe_latex_to_text(entry.get("number", "")).strip()
+    return number if re.match(r"dnr\b", number, re.IGNORECASE) else ""
+
+
+def _event(entry):
+    """' Konferens, Plats.' för ett bidrag som inte är publicerat i en volym
+    (UU2026apa7konferens; PurdueOWLndapa7nonprint). `location` är utgivningsort
+    och används inte som plats."""
+    event = _join_title(entry.get("eventtitle", ""), entry.get("eventsubtitle", ""))
+    venue = safe_latex_to_text(entry.get("venue", "")).strip()
+    return f" {', '.join(x for x in (event, venue) if x)}." if event else ""
 
 
 def _original_year(entry, yr):
@@ -1555,8 +1608,12 @@ def generate_apa(entry, key=None, year_suffix=""):
             body += f"{source}."
         title_end = title_end or len(body)
     elif et in WHOLE_WORK_TYPES:
-        body += f"*{title}*{tr}{_title_paren(contributors, edition)}{addon}."
+        version = _version(entry, title) if et in ("software", "dataset", "manual") else ""
+        body += (f"*{title}*{tr}{_title_paren(contributors, edition, version)}"
+                 f"{addon or lab.get(et, '')}.")
         title_end = len(body)
+        if et == "unpublished":
+            body += _event(entry)
         if et == "book":
             names = [pub]
         else:
@@ -1601,8 +1658,9 @@ def generate_apa(entry, key=None, year_suffix=""):
         if pub:
             body += f" {pub}."
     elif et in ("misc", "online", "electronic", "www"):
-        body += f"*{title}*{after_title}."
+        body += f"*{title}*{tr}{_title_paren(contributors, _record_number(entry))}{addon}."
         title_end = len(body)
+        body += _event(entry)
         inst = _unless_author(
             safe_latex_to_text(entry.get("institution", entry.get("organization", ""))).strip(),
             raw_author)
