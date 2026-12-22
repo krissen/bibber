@@ -2602,6 +2602,7 @@ cat <<'EOF'
 @periodical{Tema, editor = {Gopnik, Alison and Tomasello, Michael}, title = {Philosophical Transactions}, issuetitle = {Life history and learning}, issuesubtitle = {how childhood shapes cognition}, volume = {375}, number = {1803}, publisher = {Royal Society}, year = {2020}}
 @periodical{Otitlat, editor = {Watson, Roger}, title = {Journal of Advanced Nursing}, volume = {75}, number = {3}, year = {2019}}
 @periodical{Theme, title = {Bedre Skole}, issuetheme = {Den aktive eleven}, volume = {35}, number = {4}, year = {2023}}
+@periodical{Tr, title = {Bedre Skole}, title_translation_en = {Better School}, issuetitle = {Den aktive eleven}, volume = {35}, number = {4}, year = {2023}}
 @periodical{Bara, title = {Bedre Skole}, volume = {35}, number = {4}, year = {2023}}
 @periodical{Egen, editor = {Watson, Roger}, title = {Tidskrift}, titleaddon = {Temanummer}, issuetitle = {Temat}, number = {1}, year = {2019}}
 @periodical{SortB, editor = {Ek, Bo}, title = {Tidskrift}, issuetitle = {Beta}, number = {1}, year = {2016}}
@@ -2630,6 +2631,8 @@ check "helt nummer en, utan egen titel: ingen beteckning" \
 check "helt nummer utan redaktör: temat på författarplatsen" \
     "Den aktive eleven [Tidskriftsnummer]. (2023). *Bedre Skole*, *35*(4)." "$(wrun --lang sv -k Theme)"
 check "helt nummer utan redaktör och titel" "*Bedre Skole*, *35*(4). (2023)." "$(wrun --lang en -k Bara)"
+check "helt nummer: översättningen följer tidskriftens namn, som den översätter" \
+    "Den aktive eleven [Special issue]. (2023). *Bedre Skole* [Better School], *35*(4)." "$(wrun --lang en -k Tr)"
 check "helt nummer: postens egen beteckning vinner" \
     "Watson, R. (Red.). (2019). Temat [Temanummer]. *Tidskrift*, (1)." "$(wrun --lang sv -k Egen)"
 check "helt nummer: listan sorteras och får suffix efter numrets titel" \

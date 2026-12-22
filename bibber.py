@@ -1289,11 +1289,11 @@ WHOLE_WORK_TYPES = {
 }
 
 
-def _journal_part(entry, journal):
+def _journal_part(entry, journal, translation=""):
     """'*Tidskrift*, *volym*(nummer)'; utan volym '*Tidskrift*, (nummer)'."""
     vol = entry.get("volume", "").strip()
     num = entry.get("number", "").strip() or entry.get("issue", "").strip()
-    out = f"*{journal}*"
+    out = f"*{journal}*{translation}"
     if vol:
         out += f", *{vol}*"
         if num:
@@ -1461,7 +1461,8 @@ def generate_apa(entry, key=None, year_suffix=""):
         if lead:
             body += f"{lead}. "
             title_end = len(body)
-        body += _journal_part(entry, journal) + "."
+        # title_translation_<språk> översätter `title`, här tidskriftens namn.
+        body += _journal_part(entry, journal, tr) + "."
         title_end = title_end or len(body)
     elif et in WHOLE_WORK_TYPES:
         body += f"*{title}*{tr}"
