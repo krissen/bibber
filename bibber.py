@@ -540,9 +540,15 @@ def _escape_percent(raw):
     return re.sub(r"(?<!\\)%", r"\\%", raw)
 
 
+# Tecken som pylatexenc saknar och annars tappar utan att säga det.
+_LATEX_SYMBOLS = {"S": "§", "P": "¶", "copyright": "©", "pounds": "£"}
+
+
 def safe_latex_to_text(x):
     try:
-        return _latex_converter.latex_to_text(_escape_percent(x or ""))
+        x = re.sub(r"(?<!\\)\\(S|P|copyright|pounds)(?![A-Za-z])",
+                   lambda m: _LATEX_SYMBOLS[m[1]], x or "")
+        return _latex_converter.latex_to_text(_escape_percent(x))
     except Exception:
         return x or ""
 
@@ -1277,6 +1283,22 @@ def _sfs(raw, series):
     return raw
 
 
+def _statute(entry):
+    """Amerikansk lag: 'Civil Rights Act of 1964, 42 U.S.C. § 2000e (1964)', eller ''.
+
+    Formen är Purdues (PurdueOWLndapa7legal: "Name of Act, Title # Source §
+    Section # (Year). URL"), utan kursiv titel och utan upphov. Lagrummet står i
+    `location`, som i biblatex-apa (Kime2023biblatexapa917). En ort i samma fält
+    är inget lagrum; det måste ha en siffra."""
+    code = safe_latex_to_text(entry.get("location", "")).strip().rstrip(",")
+    if entry.get("number", "").strip() or not re.search(r"\d", code):
+        return ""
+    code = re.sub(r"\bet seq\b", "*et seq*", code)
+    year = entry.get("year", "").strip() or entry.get("date", "")[:4]
+    title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+    return f"{title}, {code}" + (f" ({year})" if year else "")
+
+
 def _legislation_parts(entry):
     """(beteckning, titel, lydelse) för en @legislation-post."""
     series = safe_latex_to_text(entry.get("series", "")).strip() or "SFS"
@@ -1524,6 +1546,10 @@ def generate_apa(entry, key=None, year_suffix=""):
     # står inom hakparentes efter titeln (Mentur2026apa7title), i `titleaddon`.
 
     if et in LEGISLATION_TYPES:
+        statute = _statute(entry)
+        if statute:
+            body = statute if statute.endswith(".") else statute + "."
+            return _tidy_space(f"{body} {link}") if link else _tidy_space(body)
         designation, ltitle, version = _legislation_parts(entry)
         body = f"{designation}. " if designation else ""
         body += f"*{ltitle or title}*{tr}{addon}"
@@ -2451,6 +2477,9 @@ def build_standard_reference_short(entry):
 
     et= entry.get("entrytype","").lower()
     if et in LEGISLATION_TYPES:
+        statute = _statute(entry)
+        if statute:
+            return statute.replace("*", "")
         designation, ltitle, _ = _legislation_parts(entry)
         return f"{designation}. {ltitle or t}" if designation else (ltitle or t)
     if et=="article":

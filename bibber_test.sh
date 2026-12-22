@@ -2847,5 +2847,25 @@ while IFS='|' read -r k v t typ want; do
     else contains "version '$v' i '$t' ($typ)" "$want" "$got"; fi
 done < "$TMP/ver.txt"
 
+# --- amerikanska lagar: lagrummet i location (PurdueOWLndapa7legal)
+cat > "$TMP/uslag.bib" <<'BIB'
+@legislation{ADA, title = {Americans With Disabilities Act of 1990}, date = {1990}, location = {42 U.S.C. \S{} 12101 et seq.}}
+@legislation{Rights, author = {{U.S. Congress}}, title = {{Civil Rights Act of 1964}}, year = {1964}, location = {42 U.S.C. § 2000e}, url = {https://example.org/}}
+@legislation{UtanAr, title = {Civil Rights Act of 1964}, location = {42 U.S.C. § 2000e et seq.}}
+@legislation{Ort, author = {{Riksdagen}}, title = {Utan nummer}, year = {1990}, location = {Stockholm}}
+@legislation{Svensk, number = {1998:808}, title = {Miljöbalk}, year = {1998}, location = {11120 Stockholm}}
+BIB
+urun() { "$PY" "$BIBBER" -b "$TMP/uslag.bib" --lang en -k "$1" 2>/dev/null; }
+check "US-lag: Purdues exempel" "Americans With Disabilities Act of 1990, 42 U.S.C. § 12101 *et seq*. (1990)." "$(urun ADA)"
+check "US-lag: upphovet skrivs inte ut, länken sist" "Civil Rights Act of 1964, 42 U.S.C. § 2000e (1964). https://example.org/" "$(urun Rights)"
+check "US-lag: utan år, en punkt" "Civil Rights Act of 1964, 42 U.S.C. § 2000e *et seq*." "$(urun UtanAr)"
+check "US-lag: en ort är inget lagrum" "Riksdagen. *Utan nummer*." "$(urun Ort)"
+check "US-lag: med nummer gäller den svenska formen" "SFS 1998:808. *Miljöbalk*." "$(urun Svensk)"
+cat > "$TMP/tecken.bib" <<'BIB'
+@misc{Tecken, author = {Ek, Bo}, year = {2020}, title = {A \S{} 1, \S 2, \S\S{} 3--4, \P{} 5, \copyright{} 6, \pounds 7 och \SS}}
+BIB
+contains "LaTeX-tecken faller inte bort" "A § 1, § 2, §§ 3–4, ¶ 5, © 6, £ 7 och" \
+    "$("$PY" "$BIBBER" -b "$TMP/tecken.bib" --lang sv -k Tecken 2>/dev/null)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
