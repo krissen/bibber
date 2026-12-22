@@ -23,7 +23,7 @@ ln -s "$PWD/.venv/bin/bibber" ~/bin/bibber   # or any directory on $PATH
 
 bibber depends on `bibtexparser` 2 (currently a pre-release), `pylatexenc`,
 `fuzzywuzzy` with `python-Levenshtein`, and `prompt_toolkit` and `pyperclip`
-for the interactive mode.
+for the interactive mode. `--style chicago` also needs `pandoc`.
 
 ## Usage
 
@@ -40,6 +40,7 @@ bibber -q A -q B -i             # ask about every search, even certain ones
 bibber -q A -q B --no-interactive   # skip uncertain searches instead of asking
 bibber search terms             # interactive search (TUI)
 bibber -f bib -k KEY            # the BibTeX entry instead of APA
+bibber --style chicago --keys keys.txt   # Chicago author-date list (needs pandoc)
 bibber -V                       # version (-v is --verbose)
 bibber --lang sv -k KEY         # language for this run only
 bibber --lang en -k KEY --no-translation   # original titles only
@@ -81,6 +82,18 @@ bibber -q A -q B --key-only | bibber --keys -
 The compact `sc` view of the interactive mode also shows the key.
 
 In the interactive mode, `nyckel <index>` (Swedish) or `key <index>` (English) copies the citekey of the hit at `<index>` in the last list shown, next to `kopiera`/`copy`, which copies the formatted reference; in the list view (TUI) that `sök`/`search` opens when more than five hits match perfectly, `k` copies the citekey of the selected hit and Enter still copies the reference, except while the `/` filter is active, where `k` is filter text. The confirmation says whether a reference or a key was copied.
+
+### Styles
+
+`--style apa` is the default. `--style chicago` prints Chicago author-date (18th edition), always in English whatever `--lang` says, and needs [pandoc](https://pandoc.org) on `$PATH` (tested with 3.15). bibber looks up the entries, resolves crossrefs and tidies the fields; pandoc sets them with the CSL file in `bibber_csl/`. A list from `-k`, `--keys` or `-q` comes in the style's own order, since the year suffixes follow it.
+
+- **Chapter pages** are printed, unlike in the unmodified 18th edition style: `edited by X, 159–76. Publisher.` Place of publication is left out.
+- **Titles** without a `langid`, or with an English one, get headline capitals. Titles in other languages keep the casing in the data, so set `langid` on them. bibber names the entries that lack it on stderr.
+- **Missing data** is never filled in. A chapter without `pages` is printed without them and named on stderr.
+- **Theses** are printed as `PhD thesis, <department>, <university>`, without `series` and `number`.
+- **Refused entry types.** `@legislation` and `@periodical` stop the run with exit code 1, because the CSL style gives them a wrong form (it cites every statute as a US public law).
+
+A new style is a CSL file in `bibber_csl/` and one line in its `STYLES`.
 
 ### Lint
 
@@ -200,4 +213,4 @@ something else.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). The CSL file in `bibber_csl/` is a modified copy of the official Chicago style and is licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Its header describes the changes.

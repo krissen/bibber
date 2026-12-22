@@ -100,7 +100,12 @@ can produce this form.
 
 - **A whole document with in-text citations:** pandoc, Typst, or biber with
   biblatex-apa. bibber only produces reference-list entries.
-- **A style other than APA 7:** any CSL processor.
+- **A style other than APA 7 and Chicago author-date:** any CSL processor.
+  bibber's `--style chicago` is itself pandoc with a CSL file. In a run on
+  2026-12-22 against a publisher's copyedited list of 47 references, pandoc
+  alone split "Faber and Faber" into two publishers, doubled the prefix of DOIs
+  stored as URLs, and lowercased "Through" and "Beyond", which the 18th edition
+  capitalises. bibber corrects the fields before pandoc reads them.
 - **Cleaning or deduplicating a library:** betterbib, or a reference manager.
 - **Managing PDFs and notes:** a reference manager.
 

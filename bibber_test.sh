@@ -2418,5 +2418,73 @@ PY
 expected="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s' True True True True True True True True True True True True)"
 check "listvyn: k nyckel, Enter referens, pil ned, k i filtret text, filtrerad kopiering" "$expected" "$out"
 
+# --- --style chicago (Chicago author-date via pandoc, bibber_csl) ---
+cat > "$TMP/chicago.bib" <<'EOF'
+@collection{Vol2024, editor = {Enstedt, Daniel and Flensner, Karin K.}, title = {Religious literacy in secular education: Perspectives and beyond}, series = {Religious Diversity and Education in Europe}, number = {46}, location = {Münster}, publisher = {Waxmann}, year = {2024}, langid = {english}}
+@incollection{Kap2024, author = {Flensner, Karin K.}, chapter = {10}, crossref = {Vol2024}, pages = {159--176}, title = {Religious empathy}}
+@incollection{Utan2024, author = {Zander, B}, crossref = {Vol2024}, title = {No pages here}}
+@article{Art2020, author = {von Brömssen, Kerstin and Nixon, Graeme and Coburn, C E}, title = {Learning through religion}, journaltitle = {Journal of Beliefs \& Values}, volume = {41}, number = {2}, pages = {165-184}, doi = {https://doi.org/10.1000/x_y}, year = {2020}, langid = {english}}
+@article{Cit2019, author = {Farrell, Ann}, title = {“What the hell is this?” Role negotiation}, journaltitle = {AERA Open}, volume = {5}, year = {2019}, langid = {english}}
+@book{Smart1968, author = {Smart, Ninian}, title = {Secular education}, publisher = {Faber and Faber}, location = {London}, year = {1968}, langid = {english}}
+@book{Sv2015, author = {Thurfjell, David}, title = {Det gudlösa folket: de postkristna svenskarna och Lagerl{\"o}f}, title_translation_en = {The godless people through time}, publisher = {Molin \& Sorgenfrei}, year = {2015}, langid = {swedish}}
+@book{Nolang2015, author = {Ek, Bo}, title = {Det gudlösa folket och Lagerl{\"o}f}, publisher = {F}, year = {2015}}
+@phdthesis{Dr2020, author = {Niemi, Kristian}, title = {Religion through 'mirroring'}, institution = {Stockholm University, Department of Humanities and Social Sciences Education}, publisher = {Stockholm University}, series = {Serie}, number = {7}, url = {http://urn.kb.se/resolve?urn=urn:nbn:se:su:diva-1}, year = {2020}, langid = {english}}
+@phdthesis{Dr2015, author = {Kittelmann Flensner, Karin}, title = {Religious education}, institution = {Göteborgs universitet}, publisher = {Department of Literature, History of Ideas, and Religion, University of Gothenburg}, year = {2015}, langid = {english}}
+@thesis{Lic2014, author = {Berg, Ann}, title = {Study visits}, type = {licentiatethesis}, institution = {Karlstad University}, year = {2014}, langid = {english}}
+@book{Same2010b, author = {Alm, Eva}, title = {Zebra}, publisher = {F}, year = {2010}, langid = {english}}
+@book{Same2010a, author = {Alm, Eva}, title = {Apple}, publisher = {F}, year = {2010}, langid = {english}}
+@legislation{Lag, title = {Skollag}, number = {2010:800}, year = {2010}}
+@periodical{Nummer, title = {Bedre Skole}, volume = {35}, year = {2023}}
+EOF
+chi() { "$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chicago.bib" "$@" 2>"$TMP/chi.err"; }
+cat > "$TMP/chicago.expected" <<'EOF'
+Berg, Ann. 2014. “Study Visits.” Licentiate thesis, Karlstad University.
+Brömssen, Kerstin von, Graeme Nixon, and C. E. Coburn. 2020. “Learning Through Religion.” *Journal of Beliefs & Values* 41 (2): 165–84. https://doi.org/10.1000/x_y.
+Ek, Bo. 2015. *Det Gudlösa Folket Och Lagerlöf*. F.
+Farrell, Ann. 2019. “‘What the Hell Is This?’ Role Negotiation.” *AERA Open* 5.
+Flensner, Karin K. 2024. “Religious Empathy.” Chap. 10 in *Religious Literacy in Secular Education: Perspectives and Beyond*, edited by Daniel Enstedt and Karin K. Flensner, 159–76. Religious Diversity and Education in Europe 46. Waxmann.
+Kittelmann Flensner, Karin. 2015. “Religious Education.” PhD thesis, Department of Literature, History of Ideas, and Religion, University of Gothenburg.
+Niemi, Kristian. 2020. “Religion Through ‘Mirroring’.” PhD thesis, Department of Humanities and Social Sciences Education, Stockholm University. http://urn.kb.se/resolve?urn=urn:nbn:se:su:diva-1.
+Smart, Ninian. 1968. *Secular Education*. Faber and Faber.
+Thurfjell, David. 2015. *Det gudlösa folket: de postkristna svenskarna och Lagerlöf [The godless people through time]*. Molin & Sorgenfrei.
+Zander, B. 2024. “No Pages Here.” In *Religious Literacy in Secular Education: Perspectives and Beyond*, edited by Daniel Enstedt and Karin K. Flensner. Religious Diversity and Education in Europe 46. Waxmann.
+EOF
+out="$(chi -k Smart1968 Sv2015 Kap2024 Utan2024 Art2020 Cit2019 Nolang2015 Dr2020 Dr2015 Lic2014)"
+check "chicago: listan i stilens ordning och form" "$(cat "$TMP/chicago.expected")" "$(sed '/^$/d' <<<"$out")"
+err="$(cat "$TMP/chi.err")"
+contains "chicago: saknat langid sägs" "English headline capitals: Nolang2015" "$err"
+contains "chicago: kapitel utan sidor sägs" "without pages in the entry: Utan2024" "$err"
+out="$(chi -k "")"; rc=$?
+check "tom nyckel träffar ingen post" "1:" "$rc:$out"
+lacks "chicago: --no-translation" "[" "$(chi --no-translation -k Sv2015)"
+check "chicago: årssuffix i listläge" "$(printf '%s\n\n%s' 'Alm, Eva. 2010a. *Apple*. F.' 'Alm, Eva. 2010b. *Zebra*. F.')" \
+    "$(chi -q Zebra -q Apple --no-interactive)"
+check "chicago: -1" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber." "$(chi -1 Smart1968)"
+for k in Lag Nummer; do
+    out="$(chi -k Smart1968 "$k")"; rc=$?
+    check "chicago: $k vägras, ingen påhittad form" "1:" "$rc:$out"
+    contains "chicago: $k namnges" "no sourced form for this entry type: $k" "$(cat "$TMP/chi.err")"
+done
+for f in apa bib; do
+    out="$(chi -f "$f" -k Smart1968)"; rc=$?
+    check "chicago: -f $f krockar" "2:" "$rc:$out"
+done
+out="$(PATH=/nonexistent "$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chicago.bib" -k Smart1968 2>"$TMP/chi.err")"; rc=$?
+check "chicago: utan pandoc blir det exit 2" "2:" "$rc:$out"
+contains "chicago: pandoc namnges" "requires pandoc" "$(cat "$TMP/chi.err")"
+check "--style apa är förvalet" "$("$PY" "$BIBBER" --lang en -b "$TMP/chicago.bib" -k Kap2024)" \
+    "$("$PY" "$BIBBER" --style apa --lang en -b "$TMP/chicago.bib" -k Kap2024)"
+out="$("$PY" - "$BIBBER" "$TMP/chicago.bib" 2>/dev/null <<'PY'
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
+import bibber as m
+m.load_bibtex([sys.argv[2]])
+m.STYLE = "chicago"
+print(m._copy_text_for_result({"key": "Smart1968"}))
+PY
+)"
+check "chicago: interaktiv kopiering följer stilen" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber." "$out"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

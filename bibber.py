@@ -17,6 +17,8 @@ from bibtexparser.middlewares.names import parse_single_name_into_parts
 from fuzzywuzzy import fuzz
 from pylatexenc.latex2text import LatexNodes2Text
 
+import bibber_csl
+
 # Lazy imports för interaktivt läge (prompt_toolkit är tungt)
 _interactive_imports_done = False
 
@@ -214,6 +216,8 @@ text_area = None
 
 
 LANGUAGE = "en"
+STYLES = ("apa", *bibber_csl.STYLES)
+STYLE = "apa"
 # Översatta titlar som inte ska skrivas ut: alla (--no-translation utan
 # nycklar) eller bara dessa nycklar, i gemener.
 NO_TRANSLATION_ALL = False
@@ -330,8 +334,12 @@ Interaktiva kommandon:
                              "flera sökningar åtskilda med '|'. Varje sökning ger sin "
                              "bästa träff, och listan sorteras som en APA-referenslista "
                              "(gäller även en enda -q)")
-    parser.add_argument("-f", "--format", choices=["apa", "bib"], default="apa",
-                        help="Outputformat (default: apa)")
+    parser.add_argument("-f", "--format", choices=["apa", "bib"],
+                        help="apa: referens som text (default); bib: posten som BibTeX")
+    parser.add_argument("--style", choices=STYLES,
+                        help="Referensstil (default: apa). chicago: Chicago author-date, "
+                             "alltid på engelska; kräver pandoc, och listor från "
+                             "-k/--keys/-q sorteras av stilen")
     # extend, inte standardvärdet store: annars ersätter varje upprepad -k den
     # förra, och "-k A -k B" skrev tyst bara ut B.
     parser.add_argument("-k", "--key", nargs="+", action="extend", metavar="KEY",
@@ -823,7 +831,7 @@ def _titleaddon(entry):
     return f" [{raw}]" if raw else ""
 
 
-def _translation(entry, key=None):
+def _translation(entry, key=None, lang=None):
     """Översättningen av titeln till målspråket, i hakparentes direkt efter
     originaltiteln: 'Essentialism i religionsundervisningen [Essentialism in
     teaching religion]'. Fältet title_translation_<språk> bär hela den översatta
@@ -843,7 +851,7 @@ def _translation(entry, key=None):
         names.add(key.lower())
     if names & NO_TRANSLATION_KEYS:
         return ""
-    raw = _unbracket(safe_latex_to_text(entry.get(f"title_translation_{LANGUAGE}", "")).strip())
+    raw = _unbracket(safe_latex_to_text(entry.get(f"title_translation_{lang or LANGUAGE}", "")).strip())
     return f" [{raw}]" if raw else ""
 
 
@@ -1530,6 +1538,125 @@ def generate_bib_entry(key, entry):
     return "\n".join(lines)
 
 
+# Fält som beskriver filen eller posten i biblioteket, inte verket.
+_CSL_SKIP = {
+    "crossref", "xref", "ids", "file", "abstract", "keywords", "comment", "owner",
+    "timestamp", "annote", "annotation", "address", "location",
+}
+
+
+# Poster som stilen skulle ge en felaktig form: CSL:en sätter all lagstiftning
+# som amerikansk ("Pub. L. No. 2010:800", en beteckning som inte finns), och ett
+# helt tidskriftsnummer får tidskriftens namn två gånger (#21).
+_CSL_UNSUPPORTED = {"legislation", "law", "periodical"}
+
+
+def _csl_thesis_institution(entry):
+    """'Enhet, Lärosäte' för en avhandling. Fältet som anger båda vinner;
+    enheten ställs före lärosätet, som i Chicago ("PhD thesis, Department of
+    X, University of Y"). Ingenting läggs till som inte står i posten."""
+    for field in ("institution", "school", "publisher"):
+        value = safe_latex_to_text(entry.get(field, "")).strip()
+        uni = _thesis_institution({field: value})
+        if value and uni and uni != value and uni in value:
+            unit = value.replace(uni, "", 1).strip(" ,")
+            return f"{unit}, {uni}" if unit else uni
+    return _thesis_institution(entry)
+
+
+def _csl_record(key, entry):
+    """Posten som biblatex-källtext för CSL-stilarna (bibber_csl).
+
+    pandoc läser fälten, så här rättas bara det som annars blir fel i utdata:
+    förlag som delas vid "and", DOI med URL-prefix, avhandlingens lärosäte."""
+    rec = {f: str(v) for f, v in entry.items()
+           if f not in _CSL_SKIP and not f.startswith(("bdsk-", "title_translation_"))}
+    if rec.get("url"):
+        rec["url"] = re.sub(r"\\([&%$#_{}~])", r"\1", rec["url"]).strip()
+    if rec.get("pages"):
+        rec["pages"] = _pages(rec["pages"]).replace("—", "–")
+    parent = (_find_entry(entry.get("crossref", "").strip("{} ")) or (None, {}))[1]
+    if not rec.get("langid") and parent.get("langid"):
+        rec["langid"] = parent["langid"]
+    # Volymens nummer i serien ärvs inte till bibbers poster (APA skriver det
+    # inte), men hör till serien här: "Religious Diversity … in Europe 46".
+    if (entry.get("entrytype", "").lower() in CROSSREF_CONTAINED_TYPES
+            and not rec.get("number") and parent.get("number")
+            and rec.get("series") == parent.get("series")):
+        rec["number"] = parent["number"]
+    if rec.get("doi"):
+        rec["doi"] = re.sub(r"^\s*(https?://)?(dx\.)?doi\.org/", "", rec["doi"])
+    et = rec.get("entrytype", "").lower()
+    if et in ("phdthesis", "mastersthesis", "thesis"):
+        typ = THESIS_TYPE_KEYS.get(
+            rec.get("type", "" if et == "thesis" else et).lower().replace(" ", "").replace("'", ""))
+        label = "PhD thesis" if typ == "phd" else APA_LABELS["en"].get(typ) or rec.get("type") or "Thesis"
+        institution = _csl_thesis_institution(entry)
+        for field in ("school", "publisher", "series", "number"):
+            rec.pop(field, None)
+        rec.update(entrytype="thesis", type=label, institution=bibber_csl.escape(institution))
+    # Klamrarna håller ihop namnet: "Faber and Faber" är ett förlag, inte två.
+    for field in ("publisher", "institution", "organization"):
+        if rec.get(field):
+            rec[field] = "{" + rec[field] + "}"
+    if _csl_english(rec):
+        for field in ("title", "subtitle", "booktitle", "booksubtitle"):
+            if rec.get(field):
+                # Raka citattecken görs typografiska här: intill en skyddad
+                # preposition vänder pandoc annars det inledande fel.
+                rec[field] = re.sub(r"(?<!\w)'([^']+)'(?!\w)", r"‘\1’", rec[field])
+                rec[field] = bibber_csl.headline_prepositions(rec[field])
+    translation = _translation(entry, key, lang="en")
+    if translation:
+        # Klamrarna skyddar översättningens egna versaler.
+        field = "subtitle" if rec.get("subtitle") else "title"
+        rec[field] = rec.get(field, "") + " {" + bibber_csl.escape(translation.strip()) + "}"
+    return rec
+
+
+def _csl_records(found):
+    unsupported = [k for k, e in found if e.get("entrytype", "").lower() in _CSL_UNSUPPORTED]
+    if unsupported:
+        raise bibber_csl.CslError(_msg(
+            "posttypen saknar belagd form i stilen: ",
+            "the style has no sourced form for this entry type: ") + ", ".join(unsupported))
+    return {key: _csl_record(key, entry) for key, entry in found}
+
+
+def _csl_english(rec):
+    lang = rec.get("langid", "").strip().lower()
+    return not lang or lang.startswith("en") or lang in ("american", "british")
+
+
+def _csl_warnings(records):
+    """Det datat saknar sägs på stderr; ingenting fylls i."""
+    no_lang = [k for k, r in records.items() if not r.get("langid", "").strip()]
+    no_pages = [k for k, r in records.items() if not r.get("pages")
+                and r.get("entrytype", "").lower() in CROSSREF_CONTAINED_TYPES]
+    if no_lang:
+        print(_msg("langid saknas; titeln får engelska rubrikversaler: ",
+                   "No langid; the title gets English headline capitals: ")
+              + ", ".join(no_lang), file=sys.stderr)
+    if no_pages:
+        print(_msg("Kapitel utan sidor i posten: ", "Chapters without pages in the entry: ")
+              + ", ".join(no_pages), file=sys.stderr)
+
+
+def render_list(found, output_format):
+    """Referenserna för en lista av (nyckel, entry), färdiga att skriva ut.
+
+    APA och bib behåller ordningen i found. En CSL-stil sorterar listan själv,
+    eftersom årssuffixen följer sorteringen."""
+    if output_format in bibber_csl.STYLES:
+        records = _csl_records(found)
+        _csl_warnings(records)
+        return list(bibber_csl.render(records, output_format).values())
+    # Årssuffix bara för APA-utskrift; bib-utdraget är oförändrat.
+    suffixes = year_suffixes(found) if output_format != "bib" else {}
+    return [get_output(key, entry, output_format, suffixes.get(key, ""))
+            for key, entry in found]
+
+
 def get_output(key, entry, output_format, year_suffix=""):
     """
     Returnerar referens i önskat format.
@@ -1537,15 +1664,16 @@ def get_output(key, entry, output_format, year_suffix=""):
     Args:
         key: Citation key
         entry: BibTeX-entry dict
-        output_format: 'apa' eller 'bib'
+        output_format: 'bib' eller en stil i STYLES
 
     Returns:
         Formaterad sträng
     """
     if output_format == "bib":
         return generate_bib_entry(key, entry)
-    else:
-        return generate_apa(entry, key, year_suffix)
+    if output_format in bibber_csl.STYLES:
+        return bibber_csl.render(_csl_records([(key, entry)]), output_format)[key]
+    return generate_apa(entry, key, year_suffix)
 
 
 def _find_entry(citation_key):
@@ -1903,7 +2031,7 @@ def get_reference_by_key(citation_key, output_format="apa"):
 
     Args:
         citation_key: Citation key att leta efter (case-insensitive)
-        output_format: 'apa' eller 'bib'
+        output_format: 'bib' eller en stil i STYLES
 
     Returns:
         Formaterad referens eller None om ej funnen
@@ -1961,7 +2089,7 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
 
     Args:
         query_terms: Lista med söktermer
-        output_format: 'apa' eller 'bib'
+        output_format: 'bib' eller en stil i STYLES
         limit: Antal träffar att returnera
 
     Returns:
@@ -2011,7 +2139,7 @@ def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False,
 
     Args:
         queries: lista av sökningar (strängar, redan delade på '|')
-        output_format: 'apa' eller 'bib'
+        output_format: 'bib' eller en stil i STYLES
         can_ask: interaktion är möjlig (TTY och inte --no-interactive)
         ask_all: fråga om alla sökningar, även de säkra (-i)
         ask: väljarens inläsare (se pick_candidate); None = terminalen
@@ -2058,9 +2186,7 @@ def search_multiple(queries, output_format="apa", can_ask=False, ask_all=False,
         if found:
             print("\n".join(key for key, _entry in found))
         return 1 if skipped else 0
-    suffixes = year_suffixes(found) if output_format != "bib" else {}
-    outputs = [get_output(key, entry, output_format, suffixes.get(key, ""))
-               for key, entry in found]
+    outputs = render_list(found, output_format)
     if outputs:
         print("\n\n".join(outputs))
     return 1 if skipped else 0
@@ -2848,7 +2974,7 @@ def _copy_text_for_result(result, kind="reference"):
     key = _result_key(result)
     if kind == "key":
         return key
-    return generate_apa(bib_data[key], key)
+    return get_output(key, bib_data[key], STYLE)
 
 
 def _copied_label(kind="reference"):
@@ -3532,11 +3658,32 @@ def lint_entries():
 # 9) main
 # -------------------------------------------------
 def main():
-    global LANGUAGE, DEBUG_MODE, VERBOSE_MODE, NO_TRANSLATION_ALL
+    try:
+        _main()
+    except bibber_csl.CslError as e:
+        print(_msg(f"Referenserna kunde inte sättas: {e}",
+                   f"The references could not be rendered: {e}"), file=sys.stderr)
+        sys.exit(1)
+
+
+def _main():
+    global LANGUAGE, STYLE, DEBUG_MODE, VERBOSE_MODE, NO_TRANSLATION_ALL
     load_language_setting()
     args = parse_args()
     if args.lang:
         LANGUAGE = args.lang
+    if args.format and args.style and args.format != args.style:
+        print(_msg(f"-f {args.format} kan inte kombineras med --style {args.style}.",
+                   f"-f {args.format} cannot be combined with --style {args.style}."),
+              file=sys.stderr)
+        sys.exit(2)
+    STYLE = args.style or "apa"
+    output_format = "bib" if args.format == "bib" else STYLE
+    if STYLE in bibber_csl.STYLES and not bibber_csl.available():
+        print(_msg(f"--style {STYLE} kräver pandoc, som inte hittades i PATH.",
+                   f"--style {STYLE} requires pandoc, which was not found on PATH."),
+              file=sys.stderr)
+        sys.exit(2)
 
     # Samla nycklar från -k och --keys, i given ordning
     keys = []
@@ -3695,7 +3842,7 @@ def main():
         can_ask = (sys.stdin.isatty() and sys.stderr.isatty()
                    and not args.no_interactive)
         try:
-            code = search_multiple(queries, args.format, can_ask=can_ask,
+            code = search_multiple(queries, output_format, can_ask=can_ask,
                                    ask_all=args.interactive, key_only=args.key_only)
         except KeyboardInterrupt:
             print(file=sys.stderr)
@@ -3722,7 +3869,6 @@ def main():
                 print("No data loaded.", file=sys.stderr)
             sys.exit(1)
 
-        outputs = []
         missing = []
         found = []
         for k in args.key:
@@ -3731,10 +3877,7 @@ def main():
                 found.append(hit)
             else:
                 missing.append(k)
-        # Årssuffix bara för APA-utskrift; bib-utdraget är oförändrat.
-        suffixes = year_suffixes(found) if args.format != "bib" else {}
-        for key, entry in found:
-            outputs.append(get_output(key, entry, args.format, suffixes.get(key, "")))
+        outputs = render_list(found, output_format)
         if outputs:
             print("\n\n".join(outputs))
         for k in missing:
@@ -3766,7 +3909,7 @@ def main():
         if args.key_only:
             output = "\n".join(get_top_search_keys(queries, limit=num_results))
         else:
-            output = get_top_search_results(queries, args.format, limit=num_results)
+            output = get_top_search_results(queries, output_format, limit=num_results)
         if output:
             print(output)
             sys.exit(0)
