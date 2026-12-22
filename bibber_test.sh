@@ -2860,6 +2860,8 @@ cat > "$TMP/chisoft.bib" <<'BIB'
 @software{Kommande, author = {Hof, Bo}, year = {forthcoming}, title = {Just, Released. Again}, langid = {english}}
 @software{Varen, author = {Hult, Bo}, year = {2018}, month = {Spring}, title = {Verktyg}}
 @software{ForlagDag, author = {Hym, Bo}, date = {2018-05-03}, title = {Verktyg}, publisher = {Waseda}}
+@software{Anonym, date = {2018-05-03}, title = {Verktyg}, publisher = {Jara}}
+@software{Arstid, author = {Kull, Bo}, date = {2018-21}, title = {Verktyg}}
 @unpublished{Gemen, author = {Ivar, Bo}, year = {2008}, title = {Bidrag}, eventtitle = {annual meeting of the Society}, venue = {Oslo}}
 @unpublished{Konf, author = {Holm, Bo}, year = {2008}, title = {Bidrag}, eventtitle = {The Scottish Experience of UNESCO}, venue = {Oslo}}
 BIB
@@ -2875,9 +2877,11 @@ Hof, Bo. forthcoming. *Just, Released. Again*. Forthcoming.
 Holm, Bo. 2008. “Bidrag.” The Scottish Experience of UNESCO, Oslo.
 Hult, Bo. 2018. *Verktyg*.
 Hym, Bo. 2018. *Verktyg*. Waseda, released May 3.
-Ivar, Bo. 2008. “Bidrag.” Annual meeting of the Society, Oslo.'
+Ivar, Bo. 2008. “Bidrag.” Annual meeting of the Society, Oslo.
+Jara. 2018. *Verktyg*. Released May 3.
+Kull, Bo. 2018. *Verktyg*. Released Spring.'
 check "chicago: 'released' bara före ett datum, konferensnamnets versaler" "$softexp" \
-    "$("$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chisoft.bib" -k Ar -k Forlag -k Orig -k Dag -k Manad -k Status -k Titel -k Konf -k UtanAr -k Kommande -k Varen -k ForlagDag -k Gemen 2>/dev/null | sed '/^$/d')"
+    "$("$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chisoft.bib" -k Ar -k Forlag -k Orig -k Dag -k Manad -k Status -k Titel -k Konf -k UtanAr -k Kommande -k Varen -k ForlagDag -k Gemen -k Anonym -k Arstid 2>/dev/null | sed '/^$/d')"
 check "chicago: en ensam post går samma väg" "Ek, Bo. 2018. *Verktyg*. V. 1.1. https://example.org." \
     "$("$PY" "$BIBBER" --style chicago --lang en -b "$TMP/chisoft.bib" -k Ar 2>/dev/null)"
 

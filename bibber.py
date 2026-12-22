@@ -1834,7 +1834,7 @@ def _csl_record(key, entry):
         month = _month_number(rec.get("month", "")) if rec.get("year") and not rec.get("date") else None
         if month:
             rec["month"] = str(month)
-        if month or re.match(r"\s*\d{4}-(0[1-9]|1[0-2])", rec.get("date", "")):
+        if month or re.match(r"\s*\d{4}-(0[1-9]|1[0-2]|2[1-4])", rec.get("date", "")):
             rec["pubstate"] = "released"
     # langid gäller texten, inte boken den står i. I en engelsk post sätter
     # pandoc rubrikversal på alla titlar, så en bok på annat språk klamras och
