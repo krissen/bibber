@@ -1458,11 +1458,10 @@ def generate_apa(entry, key=None, year_suffix=""):
         source = _journal_part(entry, journal, tr)
         if title != journal:
             body += f"{title}{issue}. "
-        elif anonymous:
-            # Tidskriften tar författarens plats, och beteckningen följer
-            # numret som i '*25*(6) [Suppl.]' (HV2026apa7artiklar).
-            source += issue
         elif issue:
+            # Beteckningen står på titelns plats (HV2026apa7artiklar) och
+            # flyttas som en titel när redaktör saknas (PurdueOWLndapa7authors,
+            # "Unknown author").
             body += f"{issue.strip()}. "
         title_end = len(body)
         if source:
@@ -2092,6 +2091,10 @@ def _author_sort_key(entry):
     raw, is_editor = _author_element(entry)
     if not raw.strip():
         title = _work_title(entry)
+        if (entry.get("entrytype", "").lower() == "periodical"
+                and title == _join_title(entry.get("title", ""), entry.get("subtitle", ""))):
+            # Nummer utan egen titel: beteckningen skrivs först, så sortera på den.
+            title = (_titleaddon(entry) or _labels()["issue"]).strip(" []") or title
         title = safe_latex_to_text(title).replace("{", "").replace("}", "")
         key = _title_sort_key(title)
         return (((key, 0, "", ""),), 0, 0, key, title)

@@ -2604,6 +2604,7 @@ cat <<'EOF'
 @periodical{Theme, title = {Bedre Skole}, issuetheme = {Den aktive eleven}, volume = {35}, number = {4}, year = {2023}}
 @periodical{Tr, title = {Bedre Skole}, title_translation_en = {Better School}, issuetitle = {Den aktive eleven}, volume = {35}, number = {4}, year = {2023}}
 @periodical{Bara, title = {Bedre Skole}, volume = {35}, number = {4}, year = {2023}}
+@periodical{Acta, title = {Acta Unica}, volume = {1}, number = {2}, year = {2020}}
 @periodical{Special, editor = {Haney, Craig}, title = {Law}, titleaddon = {Special issue}, issuetitle = {Capital punishment}, volume = {10}, number = {4}, year = {2004}}
 @periodical{BaraAddon, title = {Law}, titleaddon = {Suppl.}, volume = {10}, number = {4}, year = {2004}}
 @periodical{UtanTidskrift, volume = {1}, year = {2020}}
@@ -2641,10 +2642,12 @@ check "helt nummer: översättningen följer tidskriftens namn, som den översä
     "Den aktive eleven. (2023). *Bedre Skole* [Better School], *35*(4)." "$(wrun --lang en -k Tr)"
 check "helt nummer: [Special issue] bara när posten säger det" \
     "Haney, C. (Ed.). (2004). Capital punishment [Special issue]. *Law*, *10*(4)." "$(wrun --lang en -k Special)"
-check "helt nummer utan redaktör och titel, sv: tidskriften på författarplatsen" \
-    "*Bedre Skole*, *35*(4) [Tidskriftsnummer]. (2023)." "$(wrun --lang sv -k Bara)"
+check "helt nummer utan redaktör och titel, sv: beteckningen på författarplatsen" \
+    "[Tidskriftsnummer]. (2023). *Bedre Skole*, *35*(4)." "$(wrun --lang sv -k Bara)"
 check "helt nummer utan redaktör och titel, egen beteckning" \
-    "*Law*, *10*(4) [Suppl.]. (2004)." "$(wrun --lang en -k BaraAddon)"
+    "[Suppl.]. (2004). *Law*, *10*(4)." "$(wrun --lang en -k BaraAddon)"
+check "helt nummer utan redaktör och titel sorteras på det som skrivs först" \
+    "$(printf 'Proc\nActa')" "$(wrun --lang sv --no-interactive --key-only -q 'Acta Unica' -q 'Proceedings of X')"
 check "helt nummer utan tidskriftsnamn: ingen tom kursiv" "Unknown. (2020). Untitled. *1*." "$(wrun --lang en -k UtanTidskrift)"
 check "helt nummer med bara tema" "Temat. (2020). *1*." "$(wrun --lang en -k BaraTema)"
 check "upplaga: sammansättning på -uppl." "Ek, B. (2001). *Bok* (Nyuppl.)." "$(wrun --lang sv -k Ny)"
