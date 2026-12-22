@@ -2488,6 +2488,32 @@ EOF
 check "chicago: klamrat behåller sin form" "Falk, Eva. 2001. *The BEYOND Project and Life beyond the city Through Time*. F." "$(chi -k Klamrad)"
 check "chicago: enhet och lärosäte i var sitt fält" "Falk, Eva. 2001. “Two Fields.” PhD thesis, Department of History, Uppsala University." "$(chi -k DrTva)"
 check "chicago: lärosätet en gång, inget förlag" "Falk, Eva. 2001. “Two Names.” PhD thesis, Stockholm University." "$(chi -k DrBada)"
+# headline() arbetar på LaTeX-källtext: varje form in och ut.
+out="$("$PY" - "$BIBBER" 2>&1 <<'PY'
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
+import bibber_csl
+for raw, want in [
+    (r"a 'quoted' word", r"a ‘quoted’ word"),
+    (r"through 'mirroring'", r"{Through} ‘mirroring’"),
+    (r"'one' and 'two'", r"‘one’ and ‘two’"),
+    (r"The caf\'{e} and resum\'{e}", None),
+    (r"The caf{\'e} and resum{\'e}", None),
+    (r"\'Etude and \'etude", None),
+    (r"``one'' and ``two''", None),
+    (r"teachers' and students' views", None),
+    (r"it's the child's", None),
+    (r"{BEYOND} and {a {beyond} b}", None),
+    (r"\& about", r"\& {About}"),
+]:
+    got = bibber_csl.headline(raw)
+    if got != (want or raw):
+        print("FEL", raw, "->", got)
+print("klar")
+PY
+)"
+check "chicago: headline() bevarar LaTeX" "klar" "$out"
 for k in Lag Nummer; do
     out="$(chi -k Smart1968 "$k")"; rc=$?
     check "chicago: $k vägras, ingen påhittad form" "1:" "$rc:$out"

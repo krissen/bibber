@@ -44,8 +44,9 @@ def headline(raw):
     Långa prepositioner skyddas som versala. Det som redan står inom klamrar
     har författaren skyddat, och det lämnas som det är."""
     # Raka citattecken görs typografiska här: intill en skyddad preposition
-    # vänder pandoc annars det inledande fel.
-    raw = re.sub(r"(?<!\w)'([^']+)'(?!\w)", r"‘\1’", raw)
+    # vänder pandoc annars det inledande fel. Accenten i \'e och LaTeX-citatet
+    # ``…'' är inga sådana tecken.
+    raw = re.sub(r"(?<![\w\\'`])'([^'`]+)(?<!\\)'(?![\w'])", r"‘\1’", raw)
     out, depth = [], 0
     for part in re.split(r"([{}])", raw):
         depth += {"{": 1, "}": -1}.get(part, 0)
