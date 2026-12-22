@@ -2444,6 +2444,8 @@ cat > "$TMP/chicago.bib" <<'EOF'
 @incollection{SvSv, author = {Falk, Eva}, crossref = {SvUnder}, title = {Leva under press}, pages = {1--2}, langid = {swedish}}
 @incollection{SvEn, author = {Falk, Eva}, crossref = {EnUnder}, title = {Leva under press}, pages = {1--2}, langid = {swedish}}
 @book{Klamrad, author = {Falk, Eva}, title = {The {BEYOND} project and life {beyond {the} city} through time}, publisher = {F}, year = {2001}, langid = {english}}
+@phdthesis{DrTva, author = {Falk, Eva}, title = {Two fields}, institution = {Department of History}, school = {Uppsala University}, year = {2001}, langid = {english}}
+@phdthesis{DrBada, author = {Falk, Eva}, title = {Two names}, institution = {Stockholm University}, school = {Stockholms universitet}, publisher = {Department Press}, year = {2001}, langid = {english}}
 @legislation{Lag, title = {Skollag}, number = {2010:800}, year = {2010}}
 @periodical{Nummer, title = {Bedre Skole}, volume = {35}, year = {2023}}
 EOF
@@ -2484,6 +2486,8 @@ SvSv|Leva under press|Livet under ytan
 SvEn|Leva under press|Life under water
 EOF
 check "chicago: klamrat behåller sin form" "Falk, Eva. 2001. *The BEYOND Project and Life beyond the city Through Time*. F." "$(chi -k Klamrad)"
+check "chicago: enhet och lärosäte i var sitt fält" "Falk, Eva. 2001. “Two Fields.” PhD thesis, Department of History, Uppsala University." "$(chi -k DrTva)"
+check "chicago: lärosätet en gång, inget förlag" "Falk, Eva. 2001. “Two Names.” PhD thesis, Stockholm University." "$(chi -k DrBada)"
 for k in Lag Nummer; do
     out="$(chi -k Smart1968 "$k")"; rc=$?
     check "chicago: $k vägras, ingen påhittad form" "1:" "$rc:$out"

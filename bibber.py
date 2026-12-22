@@ -1157,6 +1157,13 @@ def _thesis_label(entry, et):
     return lab["thesis"] if et == "thesis" else ""
 
 
+_UNIVERSITY = re.compile(
+    r"universit|högskola|hogskola|college|institute of technology|academy", re.IGNORECASE)
+_UNIVERSITY_UNIT = re.compile(
+    r"(fakultet|institution|department|faculty|school of|division|"
+    r"avdelning|enhet|centre|center|the study|studies)", re.IGNORECASE)
+
+
 def _thesis_institution(entry):
     """APA 7: lärosätet en gång. Fältet som ser ut som ett lärosäte vinner,
     annars institution före school före publisher."""
@@ -1165,10 +1172,7 @@ def _thesis_institution(entry):
     cands = [c for c in cands if c]
     if not cands:
         return ""
-    uni = re.compile(r"universit|högskola|hogskola|college|institute of technology|academy",
-                     re.IGNORECASE)
-    unit = re.compile(r"(fakultet|institution|department|faculty|school of|division|"
-                      r"avdelning|enhet|centre|center|the study|studies)", re.IGNORECASE)
+    uni, unit = _UNIVERSITY, _UNIVERSITY_UNIT
 
     def is_place(seg):
         # Campus/ort efter kommat ("University of California, Berkeley"):
@@ -1561,7 +1565,14 @@ def _csl_thesis_institution(entry):
         if value and uni and uni != value and uni in value:
             unit = value.replace(uni, "", 1).strip(" ,")
             return f"{unit}, {uni}" if unit else uni
-    return _thesis_institution(entry)
+    # Enhet och lärosäte i var sitt fält. publisher räknas inte: det kan vara
+    # ett förlag.
+    uni = _thesis_institution(entry)
+    for field in ("institution", "school"):
+        value = safe_latex_to_text(entry.get(field, "")).strip()
+        if value != uni and _UNIVERSITY_UNIT.search(value) and not _UNIVERSITY.search(value):
+            return f"{value}, {uni}"
+    return uni
 
 
 def _csl_record(key, entry):
