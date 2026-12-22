@@ -1556,7 +1556,8 @@ def _find_entry(citation_key):
     Kime2024biblatex320 s. 30). Så fortsätter en gammal nyckel, t.ex. en
     sammanslagen språkdubblett, att fungera.
     """
-    if not bib_data:
+    # En post utan ids har annars det tomma aliaset, som en tom nyckel träffar.
+    if not bib_data or not citation_key:
         return None
     key_lower = citation_key.lower()
     for key, entry in bib_data.items():
