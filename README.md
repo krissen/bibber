@@ -125,11 +125,13 @@ bibber covers the entry types that come up in Swedish humanities and education
 research:
 
 - articles
-- books and edited volumes
+- books, edited volumes, proceedings, reference works, manuals and booklets
 - chapters, with crossref inheritance
 - theses, including licentiate theses
 - reports
 - conference papers
+- whole journal issues (`@periodical`)
+- unpublished works
 - web pages and miscellaneous entries
 - Swedish statutes (`@legislation`)
 
@@ -146,6 +148,8 @@ A few rules that go beyond the obvious:
 - **Reports.** The `type` or `series` and the `number` go in parentheses, as in
   `(Rapport 5786)`, or `(Report No. 5786)` in English. The publisher is left
   out when it is the same as the author.
+- **Whole journal issues.** `title` is the journal and `issuetitle` is the title of the issue: `Den aktive eleven [Tidskriftsnummer]. (2023). *Bedre Skole*, *35*(4).` In English the description is `[Special issue]`. An issue without a title of its own gets `[Tidskriftsnummer]` in Swedish and no description in English. A `titleaddon` replaces the description.
+- **Unpublished works.** bibber prints `[Unpublished manuscript]` only when the entry says so, in `titleaddon`.
 - **Swedish statutes.** These are rendered as
   `SFS 2010:800. *Skollag* [ändrad t.o.m. SFS …]. URL`, using the fields
   `number`, `series` and `version`.
