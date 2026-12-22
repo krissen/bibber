@@ -149,6 +149,7 @@ A few rules that go beyond the obvious:
   `(Rapport 5786)`, or `(Report No. 5786)` in English. The publisher is left
   out when it is the same as the author.
 - **Whole journal issues.** `title` is the journal and `issuetitle` is the title of the issue: `Den aktive eleven [Tidskriftsnummer]. (2023). *Bedre Skole*, *35*(4).` English output has no description of its own. A `titleaddon`, for example `Special issue`, is printed in its place in both languages.
+- **Notes.** `note` and `annotate` are never printed, so working notes in the library stay out of the reference list. A description that belongs in the reference goes in `titleaddon`.
 - **Unpublished works.** bibber prints `[Unpublished manuscript]` only when the entry says so, in `titleaddon`.
 - **Swedish statutes.** These are rendered as
   `SFS 2010:800. *Skollag* [ändrad t.o.m. SFS …]. URL`, using the fields

@@ -388,7 +388,7 @@ check "kapitel utan egen note" \
     "Schweitzer, F. (2026). Conclusions. I A. Aschim (Red.), *Minorities, migration, and religion* (3 uppl., s. 357–379). Waxmann." \
     "$out"
 out="$(run --lang sv -k KapMedNote)"
-contains "kapitlets egen note" "[Kapitlets egen anmärkning]" "$out"
+lacks "kapitlets egen note skrivs inte ut" "anmärkning" "$out"
 lacks "inte bokens note" "Open access" "$out"
 out="$(run -f bib -k KapUtanNote)"
 lacks "isbn ärvs inte" "isbn" "$out"
@@ -456,7 +456,7 @@ check "inproceedings" "Reimers, E. (2025). Mer eller mindre religion? I *Religio
 
 # --- online: anmärkning före länken, länken sist
 out="$(run --lang sv -k Webb2013)"
-check "online" "Osbeck, C. (2013). *Olika didaktiker*. Skolverket. [Arkiverad kopia] https://example.org/a" "$out"
+check "online" "Osbeck, C. (2013). *Olika didaktiker*. Skolverket. https://example.org/a" "$out"
 
 # --- Tidskrift utan volym
 out="$(run --lang sv -k Utanvol2018)"
@@ -813,14 +813,23 @@ lacks "lag: inget årtal i parentes" "(2010)" "$out"
 lacks "lag: inget departement" "Utbildningsdepartementet" "$out"
 check "lag: SFS-prefix i numret, titelns nummer stryks" "SFS 1993:100. *Högskoleförordning*." "$(lrun --lang sv -k HF)"
 check "lag: annan författningssamling via series" "SKOLFS 2011:144. *Föreskrift*." "$(lrun --lang sv -k Annat)"
-check "lag: @law som alias, note före länk" "SFS 1998:808. *Miljöbalk*. [Anmärkning]" "$(lrun --lang sv -k Alias)"
+check "lag: @law som alias, utan note" "SFS 1998:808. *Miljöbalk*." "$(lrun --lang sv -k Alias)"
 check "lag: annat nummer i titeln står kvar" "SFS 1998:808. *Lag (1999:1)*." "$(lrun --lang sv -k AnnatNr)"
 check "lag: numret stryks mitt i titeln (UU2026apa7offentligt)" \
     "SFS 2018:1197. *Lag om Förenta nationernas konvention om barnets rättigheter*." "$(lrun --lang sv -k Mitt)"
 check "lag: annat nummer mitt i titeln står kvar" "SFS 2018:1197. *Lag (1999:1) om något*." "$(lrun --lang sv -k MittAnnat)"
 check "lag: utan nummer står författaren som beteckning" "Riksdagen. *Utan nummer*." "$(lrun --lang sv -k UtanNr)"
-check "lag: version tar series-prefixet, note efter" \
-    "SKOLFS 2011:144. *Föreskrift* [ändrad t.o.m. SKOLFS 2020:5]. [Anm]" "$(lrun --lang sv -k SerieVersion)"
+check "lag: version tar series-prefixet, utan note" \
+    "SKOLFS 2011:144. *Föreskrift* [ändrad t.o.m. SKOLFS 2020:5]." "$(lrun --lang sv -k SerieVersion)"
+# Arbetsnoter får aldrig hamna i en referenslista: alla posttyper × fält × stilar
+{ for t in article book collection incollection inbook inproceedings periodical phdthesis thesis \
+           report techreport misc online manual unpublished legislation dataset software; do
+      echo "@$t{N$t, author = {Ek, Bo}, title = {Titel}, journaltitle = {T}, booktitle = {B}, number = {2010:1}, year = {2020}, url = {https://example.org/}, note = {HEMLIG}, annotate = {HEMLIG}, annote = {HEMLIG}, annotation = {HEMLIG}, addendum = {HEMLIG}, comment = {HEMLIG}}"
+  done; } > "$TMP/noter.bib"
+out="$(for s in apa chicago; do for l in sv en; do grep -o 'N[a-z]*,' "$TMP/noter.bib" | tr -d , | while read -r k; do
+    "$PY" "$BIBBER" -b "$TMP/noter.bib" --style $s --lang $l -k "$k" 2>/dev/null; done; done; done)"
+contains "noter: posterna skrivs ut" "Titel" "$out"
+lacks "noter: skrivs aldrig ut, någon typ eller stil" "HEMLIG" "$out"
 check "lag: kort form" "SFS 1993:100. Högskoleförordning" \
     "$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import bibber; print(bibber.build_standard_reference_short({"entrytype": "legislation", "number": "1993:100", "title": "Högskoleförordning (1993:100)"}))' "$(dirname "$BIBBER")" 2>&1)"
 

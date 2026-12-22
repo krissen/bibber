@@ -1466,8 +1466,9 @@ def generate_apa(entry, key=None, year_suffix=""):
     urldate = entry.get("urldate", "").strip()
 
     et = entry.get("entrytype", "").lower()
-    note = entry.get("note") or entry.get("annotate")
-    note_str = f" [{safe_latex_to_text(note).strip()}]" if note else ""
+    # `note` och `annotate` skrivs aldrig ut: fälten rymmer arbetsnoter, och ingen
+    # APA-guide har någon plats för fritext sist i referensen. En beskrivning
+    # står inom hakparentes efter titeln (Mentur2026apa7title), i `titleaddon`.
 
     if et in LEGISLATION_TYPES:
         designation, ltitle, version = _legislation_parts(entry)
@@ -1475,7 +1476,7 @@ def generate_apa(entry, key=None, year_suffix=""):
         body += f"*{ltitle or title}*{tr}{addon}"
         if version:
             body += " [" + lab["amended"].format(version=version) + "]"
-        body = _tidy(body + "." + note_str)
+        body = _tidy(body + ".")
         return _tidy_space(f"{body} {link}") if link else _tidy_space(body)
 
     # Titelledet (titeln med översättning, upplaga, beskrivning m.m.) skrivs
@@ -1499,7 +1500,7 @@ def generate_apa(entry, key=None, year_suffix=""):
             body += f"*{title}*{after_title} [{bracket}]."
         else:
             body += f"*{title}*{after_title}."
-        out = _tidy(_place_author(body, len(body), authors_str, yr, anonymous) + note_str)
+        out = _tidy(_place_author(body, len(body), authors_str, yr, anonymous))
         return (f"{out} {link}" if link else out) + original
 
     if et in ("incollection", "inbook"):
@@ -1623,8 +1624,8 @@ def generate_apa(entry, key=None, year_suffix=""):
             body += f" {_page_label(pp)} {pp}."
 
     body = _place_author(body, title_end, authors_str, yr, anonymous)
-    # Anmärkning före länken; bara originalåret står efter den
-    body = _tidy(body + note_str)
+    # Bara originalåret står efter länken
+    body = _tidy(body)
     if link:
         return _tidy_space(f"{body} {link}{original}")
     if urldate and url:

@@ -113,5 +113,6 @@ can produce this form.
   `TITLE_translation_fr = {Titre}` in the `.bib` example). A library without
   the field gets no translations.
 - bibber prints what the data says. A `@thesis` without `type` gets the
-  generic label (*Examensarbete*, *Thesis*), and `note` is printed as a
-  separate bracket.
+  generic label (*Examensarbete*, *Thesis*).
+- `note` and `annotate` are never printed. biblatex-apa prints
+  `note` in square brackets after the title for most entry types.
