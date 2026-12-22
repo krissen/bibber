@@ -153,6 +153,7 @@ A few rules that go beyond the obvious:
 - **Swedish statutes.** These are rendered as
   `SFS 2010:800. *Skollag* [ändrad t.o.m. SFS …]. URL`, using the fields
   `number`, `series` and `version`.
+- **Translators.** `translator` is printed in parentheses after the title, together with the edition: `*Antikens religioner: …* (M. Brogren, övers.; 2 uppl.)`. The editor of a book that also has an author goes in the same place. `origdate` is printed last, as `(Original work published 1930).`
 - **Translated titles.** `title_translation_<lang>` holds a translation of the
   whole title, subtitle included. The field name follows biblatex-ms syntax,
   and `<lang>` is `en` or `sv`. When the field matches the output language,

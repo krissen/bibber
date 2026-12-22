@@ -693,6 +693,9 @@ def load_bibtex(file_paths, verbose=None):
 APA_LABELS = {
     "sv": {
         "no_date": "u.å.", "ed1": "Red.", "edn": "Red.", "in": "I",
+        # UU2026apa7oversatta: "(M. Björkman, övers.)", "(J. Strachey, red. & övers.)"
+        "trans": "övers.", "ed1_trans": "red. & övers.", "edn_trans": "red. & övers.",
+        "original": "Originalarbete publicerat {year}",
         "page": "s.", "pages": "s.", "edition": "uppl.",
         "phd": "Doktorsavhandling", "lic": "Licentiatuppsats",
         "master": "Masteruppsats", "thesis": "Examensarbete",
@@ -719,6 +722,9 @@ APA_LABELS = {
     },
     "en": {
         "no_date": "n.d.", "ed1": "Ed.", "edn": "Eds.", "in": "In",
+        # UU2026apa7translations: "(J. Strachey, Ed. & Trans.)"
+        "trans": "Trans.", "ed1_trans": "Ed. & Trans.", "edn_trans": "Eds. & Trans.",
+        "original": "Original work published {year}",
         "page": "p.", "pages": "pp.", "edition": "ed.",
         "phd": "Doctoral dissertation", "lic": "Licentiate thesis",
         "master": "Master's thesis", "thesis": "Thesis",
@@ -1309,6 +1315,74 @@ def _journal_part(entry, journal, translation=""):
     return ", ".join(parts)
 
 
+def _same_people(a, b):
+    """Samma personer oavsett namnform: 'Jane Doe' och 'Doe, Jane'. Hela namnen
+    jämförs, inte initialerna: James och John Strachey är två personer."""
+    def people(raw):
+        names, others = _name_list(raw)
+        return [_parse_name(n) for n in names], others
+    return people(a) == people(b)
+
+
+def _editor_label(entry, count, suffix=""):
+    """'Red.', eller '' när `editortype` säger att personen har en annan roll
+    (compiler, translator …; Kime2024biblatex320). Rollen gissas aldrig."""
+    if entry.get("editortype", "").strip().lower() not in ("", "editor"):
+        return ""
+    return _labels()[("ed1" if count == 1 else "edn") + suffix]
+
+
+def _contributors(entry):
+    """Redaktör och översättare i parentes efter titeln, utan parentestecknen.
+
+    'T. Kubo & A. Yuyama, Trans.' gäller alla verkstyper (UU2026apa7translations,
+    UU2026apa7oversatta: "samma sätt oavsett publikationstyp"). Redaktören står
+    här bara för ett fristående verk som också har en författare
+    (PurdueOWL2026apa7books, "Edited book with an author or authors"); annars
+    står redaktören på författarplatsen eller i "I …"-ledet. Olika roller
+    skiljs åt med semikolon (USC2026apa7books: "T. Translator, Trans.;
+    N. Narrator, Narr.")."""
+    lab = _labels()
+
+    def names(raw):
+        return _join_names(_person_list(raw, given_first=True), given_first=True)
+
+    author = entry.get("author", "").strip()
+    editor = entry.get("editor", "").strip()
+    translator = entry.get("translator", "").strip()
+    count = len(_split_names(editor))
+    if (entry.get("entrytype", "").lower() not in WHOLE_WORK_TYPES or not author
+            or _same_people(editor, author) or not _editor_label(entry, count)):
+        editor = ""
+    if editor and _same_people(editor, translator):
+        return f"{names(editor)}, {_editor_label(entry, count, '_trans')}"
+    parts = []
+    if editor:
+        parts.append(f"{names(editor)}, {_editor_label(entry, count)}")
+    if translator:
+        parts.append(f"{names(translator)}, {lab['trans']}")
+    return "; ".join(parts)
+
+
+def _title_paren(*parts):
+    """' (a; b)' av de delar som finns: 'övers.; 3 uppl.' (KIB2025apa7)."""
+    parts = [p for p in parts if p]
+    return f" ({'; '.join(parts)})" if parts else ""
+
+
+def _original_year(entry, yr):
+    """'(Originalarbete publicerat 2000).' när origdate skiljer sig från året.
+    Står sist, efter länken (UU2026apa7oversatta, UU2026apa7translations)."""
+    raw = (entry.get("origdate", "") or entry.get("origyear", "")).strip()
+    # '1850~', '1850?' och '1850%' är osäkra år (Kime2024biblatex320). LaTeX-
+    # avkodningen tar bort tecknet, så värdet skrivs som det står.
+    orig = raw if re.search(r"\d[~?%]", raw) else safe_latex_to_text(raw).strip()
+    orig = re.sub(r"^(\d{4})-\d{2}(-\d{2})?$", r"\1", orig)
+    if not orig or orig == yr:
+        return ""
+    return f" ({_labels()['original'].format(year=orig)})."
+
+
 def generate_apa(entry, key=None, year_suffix=""):
     """
     APA 7-formatering (svenska eller engelska efter LANGUAGE).
@@ -1318,6 +1392,7 @@ def generate_apa(entry, key=None, year_suffix=""):
         författarplatsen, 'Titel. (År).', med titelns egen kursiv eller raka form.
       - title + subtitle med kolon och versal efter kolon; titleaddon i hakparentes
         efter titeln (efter upplagan för böcker).
+      - Översättare: *Titel* (F. Efternamn, övers.; uppl.). Originalåret sist.
       - Tidskrift: *Tidskrift*, *volym*(nummer), sidor. Utan volym: *Tidskrift*, (nummer).
       - Helt nummer (@periodical): Numrets titel [Tidskriftsnummer]. *Tidskrift*, *volym*(nummer).
       - Kapitel: I F. Efternamn (Red.), *Bok* (uppl., s. x–y). Förlag.
@@ -1350,14 +1425,15 @@ def generate_apa(entry, key=None, year_suffix=""):
     anonymous = not raw_author and bool(_work_title(entry))
     authors_str = _author_lead(raw_author) if raw_author else _join_names([])
     if is_editor:
-        n_ed = len(_split_names(raw_author))
-        authors_str += f" ({lab['ed1'] if n_ed == 1 else lab['edn']})"
+        role = _editor_label(entry, len(_split_names(raw_author)))
+        authors_str += f" ({role})" if role else ""
     if not authors_str.endswith("."):
         # APA: punkt efter författarledet även för organisationer ("Skolverket.")
         authors_str += "."
 
     # 2) År
     yr = entry.get("year", "") or entry.get("date", "")[:4] or lab["no_date"]
+    original = _original_year(entry, yr)
     # Årssuffix (a, b, …) sätts av anroparen när flera verk delar författare
     # och år (PurdueOWLndapa7authors s. 5). Utan år (n.d.) ges inget suffix.
     if year_suffix and yr != lab["no_date"]:
@@ -1367,6 +1443,9 @@ def generate_apa(entry, key=None, year_suffix=""):
     title = _work_title(entry) or "Untitled"
     addon = _titleaddon(entry)
     tr = _translation(entry, key)
+    contributors = _contributors(entry)
+    # Titelns tillägg i de grenar som inte har någon egen parentes.
+    after_title = tr + _title_paren(contributors) + addon
 
     pp = _pages(entry.get("pages", ""))
     edition = _edition(entry.get("edition", ""))
@@ -1417,23 +1496,23 @@ def generate_apa(entry, key=None, year_suffix=""):
         inst = _thesis_institution(entry)
         bracket = ", ".join(x for x in (label, inst) if x)
         if bracket:
-            body += f"*{title}*{tr}{addon} [{bracket}]."
+            body += f"*{title}*{after_title} [{bracket}]."
         else:
-            body += f"*{title}*{tr}{addon}."
+            body += f"*{title}*{after_title}."
         out = _tidy(_place_author(body, len(body), authors_str, yr, anonymous) + note_str)
-        return f"{out} {link}" if link else out
+        return (f"{out} {link}" if link else out) + original
 
     if et in ("incollection", "inbook"):
         raw_ed = entry.get("editor", "")
         bk = _join_title(entry.get("booktitle", ""), entry.get("booksubtitle", ""))
-        body += f"{title}{tr}{addon}. "
+        body += f"{title}{after_title}. "
         title_end = len(body)
         if bk:
             body += f"{lab['in']} "
-            if raw_ed and raw_ed != raw_author:
+            if raw_ed and not _same_people(raw_ed, raw_author):
                 eds = _person_list(raw_ed, given_first=True)
-                n_ed = len(_split_names(raw_ed))
-                body += f"{_join_names(eds, given_first=True)} ({lab['ed1'] if n_ed == 1 else lab['edn']}), "
+                role = _editor_label(entry, len(_split_names(raw_ed)))
+                body += f"{_join_names(eds, given_first=True)}{f' ({role})' if role else ''}, "
             body += f"*{bk}*"
             paren = [x for x in (edition, f"{_page_label(pp)} {pp}" if pp else "") if x]
             if paren:
@@ -1444,7 +1523,7 @@ def generate_apa(entry, key=None, year_suffix=""):
         if pub:
             body += f" {pub}."
     elif et == "article":
-        body += f"{title}{tr}{addon}. "
+        body += f"{title}{after_title}. "
         title_end = len(body)
         j = safe_latex_to_text(entry.get("journaltitle", entry.get("journal", ""))).strip()
         if j:
@@ -1475,10 +1554,7 @@ def generate_apa(entry, key=None, year_suffix=""):
             body += f"{source}."
         title_end = title_end or len(body)
     elif et in WHOLE_WORK_TYPES:
-        body += f"*{title}*{tr}"
-        if edition:
-            body += f" ({edition})"
-        body += f"{addon}."
+        body += f"*{title}*{tr}{_title_paren(contributors, edition)}{addon}."
         title_end = len(body)
         if et == "book":
             names = [pub]
@@ -1491,10 +1567,7 @@ def generate_apa(entry, key=None, year_suffix=""):
             body += f" {_page_label(pp)} {pp}."
     elif et in REPORT_TYPES:
         paren, desc = _report_designation(entry)
-        body += f"*{title}*{tr}"
-        if paren:
-            body += f" ({paren})"
-        body += addon
+        body += f"*{title}*{tr}{_title_paren(contributors, paren)}{addon}"
         if desc:
             body += f" [{desc}]"
         body += "."
@@ -1515,7 +1588,7 @@ def generate_apa(entry, key=None, year_suffix=""):
     elif et == "inproceedings":
         bk = _join_title(entry.get("booktitle", ""), entry.get("booksubtitle", ""))
         howp = safe_latex_to_text(entry.get("howpublished", "")).strip()
-        body += f"{title}{tr}{addon}."
+        body += f"{title}{after_title}."
         title_end = len(body)
         if bk:
             body += f" {lab['in']} *{bk}*"
@@ -1527,7 +1600,7 @@ def generate_apa(entry, key=None, year_suffix=""):
         if pub:
             body += f" {pub}."
     elif et in ("misc", "online", "electronic", "www"):
-        body += f"*{title}*{tr}{addon}."
+        body += f"*{title}*{after_title}."
         title_end = len(body)
         inst = _unless_author(
             safe_latex_to_text(entry.get("institution", entry.get("organization", ""))).strip(),
@@ -1542,7 +1615,7 @@ def generate_apa(entry, key=None, year_suffix=""):
         if pp:
             body += f" {_page_label(pp)} {pp}."
     else:
-        body += f"{title}{tr}{addon}."
+        body += f"{title}{after_title}."
         title_end = len(body)
         if pub:
             body += f" {pub}."
@@ -1550,13 +1623,13 @@ def generate_apa(entry, key=None, year_suffix=""):
             body += f" {_page_label(pp)} {pp}."
 
     body = _place_author(body, title_end, authors_str, yr, anonymous)
-    # Anmärkning före länken: länken står alltid sist
+    # Anmärkning före länken; bara originalåret står efter den
     body = _tidy(body + note_str)
     if link:
-        return _tidy_space(f"{body} {link}")
+        return _tidy_space(f"{body} {link}{original}")
     if urldate and url:
-        return _tidy_space(f"{body} " + lab["retrieved"].format(date=urldate, url=url))
-    return _tidy_space(body)
+        return _tidy_space(f"{body} " + lab["retrieved"].format(date=urldate, url=url) + original)
+    return _tidy_space(body + original)
 
 
 def _place_author(body, title_end, authors_str, yr, anonymous):
@@ -2059,7 +2132,8 @@ def _author_element(entry):
     raw = entry.get("author", "")
     if not is_chapter and not raw.strip():
         raw = entry.get("editor", "")
-        return raw, bool(raw.strip())
+        # Flaggan följer utskriften: utan 'Red.' börjar posten som en författares
+        return raw, bool(raw.strip() and _editor_label(entry, 1))
     return raw, False
 
 

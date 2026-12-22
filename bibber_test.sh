@@ -2673,5 +2673,75 @@ check "helt nummer: listan sorteras och får suffix efter numrets titel" \
     "$(printf '%s\n%s' "Ek, B. (Red.). (2016a). Alfa [Tidskriftsnummer]. *Tidskrift*, (2)." "Ek, B. (Red.). (2016b). Beta [Tidskriftsnummer]. *Tidskrift*, (1).")" \
     "$(wrun --lang sv --no-interactive -q Beta -q Alfa | grep .)"
 
+# --- Översättare, redaktör till ett verk med författare och originalår (#20;
+# UU2026apa7oversatta, UU2026apa7translations, PurdueOWL2026apa7books)
+cat > "$TMP/trans.bib" <<'EOF'
+@book{Bou, author = {Bouraoui, Nina}, title = {Pojkflickan}, translator = {Björkman, Maria}, publisher = {Elisabeth Grate Bokförlag}, year = {2004}, origdate = {2000}}
+@book{Freud, author = {Freud, Sigmund}, editor = {Strachey, James}, translator = {Strachey, James}, title = {Civilization and its discontents}, publisher = {Norton}, year = {2010}, origdate = {1930-05-01}}
+@book{Kos, author = {Koselleck, Reinhart}, editor = {Franzel, Sean and Hoffmann, Stefan-Ludwig}, translator = {Franzel, Sean and Hoffmann, Stefan-Ludwig}, title = {Sediments of time}, year = {2018}}
+@book{Malory, author = {Malory, Thomas}, editor = {Field, P. J. C.}, title = {Le morte d'Arthur}, publisher = {D. S. Brewer}, year = {2017}}
+@book{Bada, author = {Ek, Bo}, editor = {Niemi, Kim}, translator = {Dahl, Eva}, title = {Bok}, edition = {3}, titleaddon = {Ljudbok}, year = {2020}}
+@book{Samma2, author = {Ek, Bo}, editor = {Bo Ek}, title = {Bok}, year = {2021}}
+@book{Omvant, author = {Freud, Sigmund}, editor = {Strachey, James}, translator = {James Strachey}, title = {Bok}, year = {2011}}
+@book{Tva, author = {Freud, Sigmund}, editor = {Strachey, James}, translator = {Strachey, John}, title = {Bok}, year = {2012}}
+@book{SomForf, author = {Alm, Ida}, title = {Första}, year = {2018}}
+@collection{SomKomp, editor = {Alm, Ida}, editortype = {compiler}, title = {Andra}, year = {2018}}
+@collection{SomRed, editor = {Alm, Ida}, title = {Tredje}, year = {2018}}
+@book{Komp, author = {Doe, Jane}, editor = {Ek, Bo}, editortype = {compiler}, title = {Bok}, year = {2020}}
+@collection{Komp2, editor = {Ek, Bo}, editortype = {compiler}, title = {Samling}, year = {2020}}
+@incollection{Komp3, author = {Doe, Jane}, title = {Kapitel}, editor = {Ek, Bo}, editortype = {compiler}, booktitle = {Samling}, pages = {1--9}, year = {2020}}
+@collection{Uttalad, editor = {Ek, Bo}, editortype = {editor}, title = {Samling}, year = {2019}}
+@book{Cirka, author = {Ek, Bo}, title = {Bok}, year = {2020}, origdate = {1850~}}
+@book{Osaker, author = {Ek, Bo}, title = {Bok}, year = {2020}, origdate = {1850%}}
+@book{Samma, author = {Ek, Bo}, editor = {Ek, Bo}, title = {Bok}, year = {2020}, origdate = {2020}}
+@book{Lotus, title = {The Lotus Sutra}, translator = {Kubo, Tsugunari and Yuyama, Akira}, publisher = {Numata Center}, year = {2007}}
+@article{Piaget, author = {Piaget, Jean}, title = {Intellectual evolution}, translator = {Bliss, J. and Furth, H.}, journaltitle = {Human Development}, volume = {15}, number = {1}, pages = {1--12}, year = {1972}, origdate = {1970}, doi = {10.1159/000271225}}
+@collection{Vol, editor = {Hulse, Brian and Nesbitt, Nick}, translator = {Annan, Person}, title = {Sounding the virtual}, publisher = {Ashgate}, year = {2010}}
+@incollection{Bidima, author = {Bidima, Jean-Godefroy}, title = {Intensity}, translator = {Wiedorn, Michael}, pages = {145--158}, crossref = {Vol}}
+@incollection{Utan, author = {Ek, Bo}, title = {Kapitlet}, pages = {1--2}, crossref = {Vol}}
+@report{Rap, author = {Ek, Bo}, title = {Rapport}, translator = {Dahl, Eva}, type = {Rapport}, number = {5}, year = {2001}}
+@misc{Misc, author = {Ek, Bo}, title = {Sak}, translator = {Dahl, Eva}, year = {2001}}
+@inproceedings{Konf, author = {Ek, Bo}, title = {Bidrag}, translator = {Dahl, Eva}, booktitle = {Konferens}, year = {2001}}
+@phdthesis{Avh, author = {Ek, Bo}, title = {Avhandling}, translator = {Dahl, Eva}, school = {Karlstads universitet}, year = {2001}, origdate = {1999}}
+EOF
+trun() { "$PY" "$BIBBER" -b "$TMP/trans.bib" "$@" 2>/dev/null; }
+check "översättare sv, originalår" \
+    "Bouraoui, N. (2004). *Pojkflickan* (M. Björkman, övers.). Elisabeth Grate Bokförlag. (Originalarbete publicerat 2000)." "$(trun --lang sv -k Bou)"
+check "redaktör och översättare i ett, en" \
+    "Freud, S. (2010). *Civilization and its discontents* (J. Strachey, Ed. & Trans.). Norton. (Original work published 1930)." "$(trun --lang en -k Freud)"
+check "redaktör och översättare i ett, sv" \
+    "Freud, S. (2010). *Civilization and its discontents* (J. Strachey, red. & övers.). Norton. (Originalarbete publicerat 1930)." "$(trun --lang sv -k Freud)"
+check "redaktör = författare i annan namnform" "Ek, B. (2021). *Bok*." "$(trun --lang sv -k Samma2)"
+check "redaktör = översättare i annan namnform" "Freud, S. (2011). *Bok* (J. Strachey, red. & övers.)." "$(trun --lang sv -k Omvant)"
+check "redaktör och översättare med samma initial är två personer" "Freud, S. (2012). *Bok* (J. Strachey, Ed.; J. Strachey, Trans.)." "$(trun --lang en -k Tva)"
+check "editortype: annan roll än redaktör skrivs inte som Red., parentes" "Doe, J. (2020). *Bok*." "$(trun --lang sv -k Komp)"
+check "editortype: annan roll, författarplatsen" "Ek, B. (2020). *Samling*." "$(trun --lang sv -k Komp2)"
+check "editortype: annan roll, kapitel" "Doe, J. (2020). Kapitel. In B. Ek, *Samling* (pp. 1–9)." "$(trun --lang en -k Komp3)"
+check "editortype: årssuffix när författarleden är lika i utskriften" \
+    "$(printf 'Alm, I. (2018a). *Andra*.\nAlm, I. (2018b). *Första*.\nAlm, I. (Red.). (2018). *Tredje*.')" \
+    "$(trun --lang sv -k SomForf -k SomKomp -k SomRed | grep -v '^$' | sort)"
+check "editortype = editor" "Ek, B. (Ed.). (2019). *Samling*." "$(trun --lang en -k Uttalad)"
+check "originalår: cirka skrivs inte som säkert" "Ek, B. (2020). *Bok*. (Originalarbete publicerat 1850~)." "$(trun --lang sv -k Cirka)"
+check "originalår: osäkert cirka" "Ek, B. (2020). *Bok*. (Original work published 1850%)." "$(trun --lang en -k Osaker)"
+check "två redaktörer som översatt" \
+    "Koselleck, R. (2018). *Sediments of time* (S. Franzel & S.-L. Hoffmann, Eds. & Trans.)." "$(trun --lang en -k Kos)"
+check "redaktör till verk med författare" \
+    "Malory, T. (2017). *Le morte d'Arthur* (P. J. C. Field, Ed.). D. S. Brewer." "$(trun --lang en -k Malory)"
+check "redaktör, översättare och upplaga i samma parentes" \
+    "Ek, B. (2020). *Bok* (K. Niemi, Red.; E. Dahl, övers.; 3 uppl.) [Ljudbok]." "$(trun --lang sv -k Bada)"
+check "redaktör som är författaren och originalår som är året utelämnas" "Ek, B. (2020). *Bok*." "$(trun --lang sv -k Samma)"
+check "översättare utan författare: parentesen följer titeln före året" \
+    "*The Lotus Sutra* (T. Kubo & A. Yuyama, Trans.). (2007). Numata Center." "$(trun --lang en -k Lotus)"
+check "översatt artikel: originalåret efter doi" \
+    "Piaget, J. (1972). Intellectual evolution (J. Bliss & H. Furth, Trans.). *Human Development*, *15*(1), 1–12. https://doi.org/10.1159/000271225 (Original work published 1970)." "$(trun --lang en -k Piaget)"
+check "översatt kapitel" \
+    "Bidima, J.-G. (2010). Intensity (M. Wiedorn, Trans.). In B. Hulse & N. Nesbitt (Eds.), *Sounding the virtual* (pp. 145–158). Ashgate." "$(trun --lang en -k Bidima)"
+lacks "volymens översättare tillskrivs inte kapitlet" "Annan" "$(trun --lang en -k Utan)"
+check "översatt rapport" "Ek, B. (2001). *Rapport* (E. Dahl, övers.; Rapport 5)." "$(trun --lang sv -k Rap)"
+check "översatt @misc" "Ek, B. (2001). *Sak* (E. Dahl, övers.)." "$(trun --lang sv -k Misc)"
+check "översatt konferensbidrag" "Ek, B. (2001). Bidrag (E. Dahl, övers.). I *Konferens*." "$(trun --lang sv -k Konf)"
+check "översatt avhandling" \
+    "Ek, B. (2001). *Avhandling* (E. Dahl, övers.) [Doktorsavhandling, Karlstads universitet]. (Originalarbete publicerat 1999)." "$(trun --lang sv -k Avh)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
