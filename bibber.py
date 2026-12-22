@@ -2132,7 +2132,8 @@ def _author_element(entry):
     raw = entry.get("author", "")
     if not is_chapter and not raw.strip():
         raw = entry.get("editor", "")
-        return raw, bool(raw.strip())
+        # Flaggan följer utskriften: utan 'Red.' börjar posten som en författares
+        return raw, bool(raw.strip() and _editor_label(entry, 1))
     return raw, False
 
 

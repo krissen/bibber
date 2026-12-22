@@ -2684,6 +2684,9 @@ cat > "$TMP/trans.bib" <<'EOF'
 @book{Samma2, author = {Ek, Bo}, editor = {Bo Ek}, title = {Bok}, year = {2021}}
 @book{Omvant, author = {Freud, Sigmund}, editor = {Strachey, James}, translator = {James Strachey}, title = {Bok}, year = {2011}}
 @book{Tva, author = {Freud, Sigmund}, editor = {Strachey, James}, translator = {Strachey, John}, title = {Bok}, year = {2012}}
+@book{SomForf, author = {Alm, Ida}, title = {Första}, year = {2018}}
+@collection{SomKomp, editor = {Alm, Ida}, editortype = {compiler}, title = {Andra}, year = {2018}}
+@collection{SomRed, editor = {Alm, Ida}, title = {Tredje}, year = {2018}}
 @book{Komp, author = {Doe, Jane}, editor = {Ek, Bo}, editortype = {compiler}, title = {Bok}, year = {2020}}
 @collection{Komp2, editor = {Ek, Bo}, editortype = {compiler}, title = {Samling}, year = {2020}}
 @incollection{Komp3, author = {Doe, Jane}, title = {Kapitel}, editor = {Ek, Bo}, editortype = {compiler}, booktitle = {Samling}, pages = {1--9}, year = {2020}}
@@ -2714,6 +2717,9 @@ check "redaktör och översättare med samma initial är två personer" "Freud, 
 check "editortype: annan roll än redaktör skrivs inte som Red., parentes" "Doe, J. (2020). *Bok*." "$(trun --lang sv -k Komp)"
 check "editortype: annan roll, författarplatsen" "Ek, B. (2020). *Samling*." "$(trun --lang sv -k Komp2)"
 check "editortype: annan roll, kapitel" "Doe, J. (2020). Kapitel. In B. Ek, *Samling* (pp. 1–9)." "$(trun --lang en -k Komp3)"
+check "editortype: årssuffix när författarleden är lika i utskriften" \
+    "$(printf 'Alm, I. (2018a). *Andra*.\nAlm, I. (2018b). *Första*.\nAlm, I. (Red.). (2018). *Tredje*.')" \
+    "$(trun --lang sv -k SomForf -k SomKomp -k SomRed | grep -v '^$' | sort)"
 check "editortype = editor" "Ek, B. (Ed.). (2019). *Samling*." "$(trun --lang en -k Uttalad)"
 check "originalår: cirka skrivs inte som säkert" "Ek, B. (2020). *Bok*. (Originalarbete publicerat 1850~)." "$(trun --lang sv -k Cirka)"
 check "originalår: osäkert cirka" "Ek, B. (2020). *Bok*. (Original work published 1850%)." "$(trun --lang en -k Osaker)"
