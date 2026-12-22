@@ -3296,12 +3296,32 @@ def _copy_text_for_result(result, kind="reference"):
     return get_output(key, bib_data[key], STYLE)
 
 
-def _linked_paths(field):
+def _existing_file(path, dirs):
+    """Filen som path pekar på från någon av katalogerna, eller None. En
+    absolut sökväg låter os.path.join stå som den är."""
+    options = (_from_dir(path, d) for d in dirs)
+    return next(filter(os.path.isfile, options), None)
+
+
+def _from_dir(path, directory):
+    return os.path.normpath(os.path.join(directory, os.path.expanduser(path)))
+
+
+def _linked_paths(field, dirs):
     """Sökvägarna i ett file-fält: JabRefs 'beskrivning:sökväg:typ', flera
-    åtskilda med ';' och med \\ som skyddstecken, eller en ren sökväg."""
+    åtskilda med ';' och med \\ som skyddstecken, eller en ren sökväg.
+    En ren sökväg får själv innehålla ':' och ';', så en läsning som är en
+    fil på disk går före uppdelningen."""
+    field = (field or "").strip()
+    if _existing_file(field, dirs):
+        return [field]
     paths = []
-    for part in re.split(r"(?<!\\);", field or ""):
-        bits = re.split(r"(?<!\\):", part.strip())
+    for part in re.split(r"(?<!\\);", field):
+        part = part.strip()
+        if _existing_file(part, dirs):
+            paths.append(part)
+            continue
+        bits = re.split(r"(?<!\\):", part)
         path = ":".join(bits[1:-1]) if len(bits) > 2 else part
         path = re.sub(r"\\([:;\\])", r"\1", path).strip()
         if path:
@@ -3333,22 +3353,23 @@ def open_linked_file(key):
     som artikeln står i. Av flera filer öppnas den första som finns på disk,
     och meddelandet nämner de andra."""
     entry = bib_data[key]
-    owner, paths = key, _linked_paths(entry.get("file"))
+    def linked(owner, entry):
+        dirs = bib_dirs.get(owner) or [os.getcwd()]
+        return owner, dirs, _linked_paths(entry.get("file"), dirs)
+
+    owner, dirs, paths = linked(key, entry)
     if not paths:
         parent = _find_entry(entry.get("crossref", "").strip("{} "))
         if parent:
-            owner, paths = parent[0], _linked_paths(parent[1].get("file"))
+            owner, dirs, paths = linked(*parent)
     if not paths:
         return False, _msg(f"{key} har ingen länkad fil.", f"{key} has no linked file.")
-    # os.path.join låter en absolut sökväg stå som den är.
-    options = [[os.path.normpath(os.path.join(d, os.path.expanduser(p)))
-                for d in bib_dirs.get(owner) or [os.getcwd()]] for p in paths]
-    found = [next(filter(os.path.isfile, o), None) for o in options]
+    found = [_existing_file(p, dirs) for p in paths]
     path = next(filter(None, found), None)
     if not path:
-        listed = ", ".join(o[0] for o in options)
-        return False, _msg(f"Filen för {owner} finns inte: {listed}",
-                           f"The file for {owner} does not exist: {listed}")
+        listed = ", ".join(_from_dir(p, dirs[0]) for p in paths)
+        return False, _msg(f"Filen för {owner} finns inte eller är ingen fil: {listed}",
+                           f"The file for {owner} does not exist or is not a file: {listed}")
     error = _launch(path)
     if error:
         return False, _msg(f"Kunde inte öppna {path} ({error})",

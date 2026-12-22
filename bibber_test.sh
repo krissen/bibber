@@ -2938,7 +2938,7 @@ for prog in open xdg-open; do
     chmod +x "$TMP/fakebin/$prog"
 done
 export OPENLOG="$TMP/open.log"
-touch "$TMP/lib/pdf/a.pdf" "$TMP/lib/pdf/b b.pdf" "$TMP/lib/pdf/nr:1;x.pdf" "$TMP/lib/pdf/nummer.pdf" "$TMP/kopia/pdf/a.pdf"
+touch "$TMP/lib/pdf/a.pdf" "$TMP/lib/pdf/b b.pdf" "$TMP/lib/pdf/nr:1;x.pdf" "$TMP/lib/pdf/nummer.pdf" "$TMP/lib/pdf/Ek: Del 1: Metod.pdf" "$TMP/lib/pdf/Ek; Bok.pdf" "$TMP/kopia/pdf/a.pdf"
 cat > "$TMP/lib/open.bib" <<EOF
 @book{Rel, title = {T}, file = {:pdf/a.pdf:PDF}}
 @book{Ren, title = {T}, file = {pdf/b b.pdf}}
@@ -2946,6 +2946,9 @@ cat > "$TMP/lib/open.bib" <<EOF
 @book{Skydd, title = {T}, file = {Not:pdf/nr\\:1\\;x.pdf:PDF}}
 @book{Flera, title = {T}, file = {:pdf/borta.pdf:PDF;:pdf/b b.pdf:PDF;:pdf/a.pdf:PDF}}
 @book{Borta, title = {T}, file = {:pdf/borta.pdf:PDF}, crossref = {Nr}}
+@book{Kolon, title = {T}, file = {pdf/Ek: Del 1: Metod.pdf}}
+@book{Semikolon, title = {T}, file = {pdf/Ek; Bok.pdf}}
+@book{Blandat, title = {T}, file = {pdf/Ek: Del 1: Metod.pdf;:pdf/a.pdf:PDF}}
 @book{Katalog, title = {T}, file = {:pdf:PDF}}
 @book{Utan, title = {T}}
 @periodical{Nr, title = {Tidskrift}, year = {2020}, file = {:pdf/nummer.pdf:PDF}}
@@ -2963,14 +2966,18 @@ check "open: relativ sökväg räknas från .bib-filen" "0|$D/a.pdf|$D/a.pdf|" "
 check "open: ren sökväg med blanksteg" "0|$D/b b.pdf|$D/b b.pdf|" "$(opn "$L" -k Ren)"
 check "open: absolut sökväg, via alias" "0|$D/a.pdf|$D/a.pdf|" "$(opn "$L" -k Gammal)"
 check "open: skyddade tecken i sökvägen" "0|$D/nr:1;x.pdf|$D/nr:1;x.pdf|" "$(opn "$L" -k Skydd)"
+check "open: ren sökväg med flera kolon" "0|$D/Ek: Del 1: Metod.pdf|$D/Ek: Del 1: Metod.pdf|" "$(opn "$L" -k Kolon)"
+check "open: ren sökväg med semikolon" "0|$D/Ek; Bok.pdf|$D/Ek; Bok.pdf|" "$(opn "$L" -k Semikolon)"
+check "open: ren sökväg med kolon bland flera filer" "0|$D/Ek: Del 1: Metod.pdf|$D/Ek: Del 1: Metod.pdf
+Fler länkade filer: pdf/a.pdf|" "$(opn "$L" -k Blandat)"
 check "open: första filen som finns, de andra nämns" \
     "0|$D/b b.pdf|$D/b b.pdf
 Fler länkade filer: pdf/borta.pdf, pdf/a.pdf|" "$(opn "$L" -k Flera)"
 check "open: förälderns fil när posten saknar egen" \
     "0|$D/nummer.pdf|$D/nummer.pdf (Barn har ingen egen fil; det här är filen för Nr)|" "$(opn "$L" -k Barn)"
 check "open: egen fil som saknas ersätts inte av förälderns" \
-    "1|||Filen för Borta finns inte: $D/borta.pdf" "$(opn "$L" -k Borta)"
-check "open: en katalog är ingen fil" "1|||Filen för Katalog finns inte: $D" "$(opn "$L" -k Katalog)"
+    "1|||Filen för Borta finns inte eller är ingen fil: $D/borta.pdf" "$(opn "$L" -k Borta)"
+check "open: en katalog är ingen fil" "1|||Filen för Katalog finns inte eller är ingen fil: $D" "$(opn "$L" -k Katalog)"
 check "open: ingen länkad fil" "1|||Utan har ingen länkad fil." "$(opn "$L" -k Utan)"
 check "open: okänd nyckel, de andra öppnas" \
     "1|$D/a.pdf|$D/a.pdf|Hittade ingen referens med key 'Finnsej'." "$(opn "$L" -k Rel Finnsej)"
