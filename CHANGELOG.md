@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.6](https://github.com/krissen/bibber/compare/v0.1.5...v0.1.6) (2026-12-22)
+
+
+### Features
+
+* **apa:** print conference, software version and record number ([#48](https://github.com/krissen/bibber/issues/48)) ([a90cbdb](https://github.com/krissen/bibber/commit/a90cbdba17c09d91ded5005621807c50dfdf420a))
+* **apa:** print US statutes with their code and year ([#51](https://github.com/krissen/bibber/issues/51)) ([c12f3cd](https://github.com/krissen/bibber/commit/c12f3cd9d5397e1584a5a7b4cd16a70dd8f6a6c7))
+
+
+### Bug Fixes
+
+* **chicago:** drop a bare Released and keep conference capitals ([#50](https://github.com/krissen/bibber/issues/50)) ([088cf47](https://github.com/krissen/bibber/commit/088cf470e8583fc71eacae03f733b221ba31a9ba))
+
 ## [0.1.5](https://github.com/krissen/bibber/compare/v0.1.4...v0.1.5) (2026-12-22)
 
 
