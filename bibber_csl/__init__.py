@@ -43,14 +43,16 @@ def headline(raw):
 
     Långa prepositioner skyddas som versala. Det som redan står inom klamrar
     har författaren skyddat, och det lämnas som det är."""
+    # pandoc läser ett rakt inledande ' som apostrof, så citatpar skrivs ut.
+    # Accenten i \'e, ``…'', '90s och 'n' är inga citat.
+    raw = re.sub(r"(?<![\w\\'`])'(?!\d|n')((?:[^'`]|\\'|(?<=\w)'(?=\w))+)(?<!\\)'(?![\w'])",
+                 r"‘\1’", raw)
     out, depth = [], 0
     for part in re.split(r"([{}])", raw):
         depth += {"{": 1, "}": -1}.get(part, 0)
         out.append(part if depth else _LONG_PREPOSITIONS.sub(
             lambda m: "{" + m[0][0].upper() + m[0][1:] + "}", part))
-    # Direkt efter en klammer vänder pandoc ett inledande citattecken fel. Bara
-    # det tecknet skrivs ut; resten avgör pandoc, som skiljer det från apostrofer.
-    return re.sub(r"(?<=\} )'(?=[^\W\d])", "‘", "".join(out))
+    return "".join(out)
 
 
 def _text(inlines):

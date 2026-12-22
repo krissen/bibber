@@ -2446,6 +2446,7 @@ cat > "$TMP/chicago.bib" <<'EOF'
 @book{Klamrad, author = {Falk, Eva}, title = {The {BEYOND} project and life {beyond {the} city} through time}, publisher = {F}, year = {2001}, langid = {english}}
 @phdthesis{DrTva, author = {Falk, Eva}, title = {Two fields}, institution = {Department of History}, school = {Uppsala University}, year = {2001}, langid = {english}}
 @phdthesis{DrBada, author = {Falk, Eva}, title = {Two names}, institution = {Stockholm University}, school = {Stockholms universitet}, publisher = {Department Press}, year = {2001}, langid = {english}}
+@book{Citat, author = {Falk, Eva}, title = {'Through' the 'quoted' glass: a 'don't know' answer}, publisher = {F}, year = {2002}, langid = {english}}
 @article{Forhand, author = {Falk, Eva}, title = {Early}, journaltitle = {J}, doi = {10.1/a\_b}, year = {2001}, langid = {english}}
 @book{Apostrof, author = {Falk, Eva}, title = {The '90s and the students' voice about 50% more}, publisher = {F}, year = {2001}, langid = {english}}
 @legislation{Lag, title = {Skollag}, number = {2010:800}, year = {2010}}
@@ -2503,8 +2504,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
 import bibber_csl
 for raw, want in [
-    (r"a 'quoted' word", None),
-    (r"through 'mirroring'", r"{Through} ‘mirroring'"),
+    (r"a 'quoted' word", r"a ‘quoted’ word"),
+    (r"'one' and 'two'", r"‘one’ and ‘two’"),
+    (r"through 'mirroring'", r"{Through} ‘mirroring’"),
+    (r"a 'don't know' answer", r"a ‘don't know’ answer"),
+    (r"the 'caf\'e' view", r"the ‘caf\'e’ view"),
+    (r"rock 'n' roll", None),
     (r"through '90s", r"{Through} '90s"),
     (r"The '90s and the students' voice", None),
     (r"WITHIN and WITHOUT", r"{WITHIN} and {WITHOUT}"),
@@ -2525,6 +2530,7 @@ PY
 )"
 check "chicago: headline() bevarar LaTeX" "klar" "$out"
 check "chicago: artikel utan volym kallas inte förhandspublicerad" "Falk, Eva. 2001. “Early.” *J*. https://doi.org/10.1/a_b." "$(chi -k Forhand)"
+check "chicago: citat i titel" "Falk, Eva. 2002. *“Through” the “Quoted” Glass: A “Don’t Know” Answer*. F." "$(chi -k Citat)"
 check "chicago: apostrofer och % i titel" "Falk, Eva. 2001. *The ’90s and the Students’ Voice About 50% More*. F." "$(chi -k Apostrof)"
 grep -vE '^@(legislation|periodical)' "$TMP/chicago.bib" > "$TMP/chicago_ok.bib"
 out="$("$PY" "$ROOT/tools/check_added_text.py" "$TMP/chicago_ok.bib" 2>&1)"; rc=$?
