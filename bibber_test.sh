@@ -2472,6 +2472,12 @@ check "tom nyckel träffar ingen post" "1:" "$rc:$out"
 lacks "chicago: --no-translation" "[" "$(chi --no-translation -k Sv2015)"
 check "chicago: årssuffix i listläge" "$(printf '%s\n\n%s' 'Alm, Eva. 2010a. *Apple*. F.' 'Alm, Eva. 2010b. *Zebra*. F.')" \
     "$(chi -q Zebra -q Apple --no-interactive)"
+out="$(chi -n 2 Alm)"
+check "chicago: -n sätts i ett anrop" $'Alm, Eva. 2010a. *Apple*. F.\nAlm, Eva. 2010b. *Zebra*. F.' "$(sort <<<"$out")"
+check "chicago: -n behåller träffordningen" "$("$PY" "$BIBBER" --lang en -b "$TMP/chicago.bib" -n 2 --key-only Alm)" \
+    "$(sed -E 's/.*Apple.*/Same2010a/;s/.*Zebra.*/Same2010b/' <<<"$out")"
+chi -1 Ek gudlösa Lagerlöf >/dev/null
+contains "chicago: -1 varnar som -k" "Nolang2015" "$(cat "$TMP/chi.err")"
 check "chicago: -1" "Smart, Ninian. 1968. *Secular Education*. Faber and Faber." "$(chi -1 Smart1968)"
 check "chicago: tidskriftens egna versaler behålls" "Falk, Eva. 2025. “Religious Education in Sweden.” *Zeitschrift für Pädagogik und Theologie*." "$(chi -k Tysk2025)"
 check "chicago: gement tidskriftsnamn får rubrikversal" "Falk, Eva. 2006. “Thematic Analysis.” *Qualitative Research in Psychology*." "$(chi -k Gemen2006)"

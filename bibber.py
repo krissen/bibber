@@ -1662,15 +1662,20 @@ def _csl_warnings(records):
               + ", ".join(no_pages), file=sys.stderr)
 
 
+def _render_csl(found, style):
+    """{nyckel: referens} i stilens ordning; det datat saknar sägs på stderr."""
+    records = _csl_records(found)
+    _csl_warnings(records)
+    return bibber_csl.render(records, style)
+
+
 def render_list(found, output_format):
     """Referenserna för en lista av (nyckel, entry), färdiga att skriva ut.
 
     APA och bib behåller ordningen i found. En CSL-stil sorterar listan själv,
     eftersom årssuffixen följer sorteringen."""
     if output_format in bibber_csl.STYLES:
-        records = _csl_records(found)
-        _csl_warnings(records)
-        return list(bibber_csl.render(records, output_format).values())
+        return list(_render_csl(found, output_format).values())
     # Årssuffix bara för APA-utskrift; bib-utdraget är oförändrat.
     suffixes = year_suffixes(found) if output_format != "bib" else {}
     return [get_output(key, entry, output_format, suffixes.get(key, ""))
@@ -2120,13 +2125,11 @@ def get_top_search_results(query_terms, output_format="apa", limit=1):
         return None
 
     keys = list(bib_data.keys())
-    lines = []
-    for item in scored:
-        key = keys[item["idx"]]
-        entry = bib_data[key]
-        lines.append(get_output(key, entry, output_format))
-
-    return "\n".join(lines)
+    found = [(keys[item["idx"]], bib_data[keys[item["idx"]]]) for item in scored]
+    if output_format in bibber_csl.STYLES:
+        refs = _render_csl(found, output_format)
+        return "\n".join(refs[key] for key, _entry in found)
+    return "\n".join(get_output(key, entry, output_format) for key, entry in found)
 
 
 def get_top_search_keys(query_terms, limit=1):
