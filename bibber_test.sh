@@ -2796,6 +2796,9 @@ cat > "$TMP/klamrar.bib" <<'BIB'
 @misc{Kolon, author = {Ek, Bo}, year = {2020}, title = {om verktyg: {ggplot2} i bruk}}
 @misc{Under, author = {Ek, Bo}, year = {2020}, title = {verktyg}, subtitle = {{iOS} i skolan}}
 @misc{Oklamrad, author = {Ek, Bo}, year = {2020}, title = {shiny: ett ramverk}}
+@misc{Dubbel, author = {Ek, Bo}, year = {2020}, title = {{{shiny}: ett ramverk}}}
+@misc{Citat, author = {Ek, Bo}, year = {2020}, title = {\enquote{{shiny}} i bruk}}
+@misc{CitatOklamrad, author = {Ek, Bo}, year = {2020}, title = {\emph{shiny} i bruk}}
 @misc{Accent, author = {Ek, Bo}, year = {2020}, title = {{\'e}cole}}
 @incollection{Bok, author = {Ek, Bo}, year = {2020}, title = {Kapitel}, booktitle = {{knitr} i praktiken}}
 BIB
@@ -2806,6 +2809,43 @@ check "klamrat ord först i undertiteln" "Ek, B. (2020). *Verktyg: iOS i skolan*
 check "oklamrat ord får versal" "Ek, B. (2020). *Shiny: Ett ramverk*." "$(krun Oklamrad)"
 check "klamrad accent är inget skyddat ord" "Ek, B. (2020). *École*." "$(krun Accent)"
 check "klamrat ord i boktiteln" "Ek, B. (2020). Kapitel. I *knitr i praktiken*." "$(krun Bok)"
+check "klamrat ord i en helt klamrad titel" "Ek, B. (2020). *shiny: Ett ramverk*." "$(krun Dubbel)"
+contains "klamrat ord inne i ett kommando" "shiny" "$(krun Citat)"
+lacks "klamrat ord inne i ett kommando får inte versal" "Shiny" "$(krun Citat)"
+contains "kommandots egna klamrar skyddar inte" "Shiny" "$(krun CitatOklamrad)"
+# Versionen: värde | titel | typ | väntad parentes ('-' = ingen)
+i=0; : > "$TMP/ver.bib"; : > "$TMP/ver.txt"
+while IFS='|' read -r v t typ want; do
+    i=$((i+1)); echo "@$typ{V$i, author = {Ek, Bo}, year = {2020}, title = {$t}, version = {$v}}" >> "$TMP/ver.bib"
+    printf '%s|%s|%s|%s|%s\n' "V$i" "$v" "$t" "$typ" "$want" >> "$TMP/ver.txt"
+done <<'MATRIS'
+4.2.0|Verktyg|software|(Version 4.2.0)
+v4.2|Verktyg|software|(Version 4.2)
+v. 4.2|Verktyg|software|(Version 4.2)
+ver. 2.1|Verktyg|software|(Version 2.1)
+Version 2.1|Verktyg|software|(Version 2.1)
+Version januari 2024|Verktyg|software|(Version januari 2024)
+vinter 2024|Verktyg|software|(Version vinter 2024)
+2|ggplot2|software|(Version 2)
+2|Verktyg v2beta|software|(Version 2)
+1.8|Verktyg 1.8-3|software|(Version 1.8)
+4.0|Verktyg 14.0|software|(Version 4.0)
+4.0|Verktyg 4.0.1|software|(Version 4.0)
+2.16|Data (release v2.16)|software|-
+9.17|Handbok (version 9.17)|manual|-
+2.0.0|Semantic Versioning 2.0.0|manual|-
+3|Handbok 3.|manual|-
+1|Data|dataset|-
+1.0|Data|dataset|-
+1.1|Data|dataset|(Version 1.1)
+1.0|Verktyg|software|(Version 1.0)
+3|Preprint|misc|-
+MATRIS
+while IFS='|' read -r k v t typ want; do
+    got="$("$PY" "$BIBBER" -b "$TMP/ver.bib" --lang sv -k "$k" 2>/dev/null)"
+    if [ "$want" = "-" ]; then lacks "version '$v' i '$t' ($typ): skrivs inte ut" "* (Version" "$got"
+    else contains "version '$v' i '$t' ($typ)" "$want" "$got"; fi
+done < "$TMP/ver.txt"
 
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

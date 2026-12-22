@@ -153,9 +153,9 @@ A few rules that go beyond the obvious:
 - **Whole journal issues.** `title` is the journal and `issuetitle` is the title of the issue: `Den aktive eleven [Tidskriftsnummer]. (2023). *Bedre Skole*, *35*(4).` English output has no description of its own. A `titleaddon`, for example `Special issue`, is printed in its place in both languages.
 - **Notes.** `note` and `annotate` are never printed, so working notes in the library stay out of the reference list. A description that belongs in the reference goes in `titleaddon`.
 - **Unpublished works.** bibber prints `[Unpublished manuscript]` only when the entry says so, in `titleaddon`.
-- **Conference papers.** An `@unpublished` or `@misc` entry with an `eventtitle` prints the conference and its `venue` after the title: `*Title* [Konferensbidrag]. NARST annual conference, Philadelphia.` A paper in published proceedings is an `@inproceedings` and prints the volume instead.
-- **Software and data sets.** `version` is printed after the title, and `@software` and `@dataset` get a description: `*AntConc* (Version 4.2.0) [Computer software].` A `titleaddon` replaces the description. A `@manual` prints its version without a description.
-- **Record numbers.** A `number` that starts with `Dnr` in a `@misc` entry is printed after the title: `*Title* (Dnr 41-2012:2569).`
+- **Conference papers.** An unpublished paper or a web page (`@unpublished`, `@misc`, `@online`) with an `eventtitle` prints the conference and its `venue` after the title: `*Title* [Konferensbidrag]. NARST annual conference, Philadelphia.` The description comes from `titleaddon`. A paper in published proceedings is an `@inproceedings` and prints the volume instead.
+- **Software and data sets.** `version` is printed after the title, and `@software` and `@dataset` get a description: `*AntConc* (Version 4.2.0) [Computer software].` A `titleaddon` replaces the description. A `@manual` prints its version without a description. The first version of a data set is not printed.
+- **Record numbers.** A `number` that starts with `Dnr` in a `@misc` or `@online` entry is printed after the title: `*Title* (Dnr 41-2012:2569).`
 - **Swedish statutes.** These are rendered as
   `SFS 2010:800. *Skollag* [ändrad t.o.m. SFS …]. URL`, using the fields
   `number`, `series` and `version`.

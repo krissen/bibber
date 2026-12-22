@@ -819,7 +819,8 @@ def _mark_protected(raw):
     """Märker '{shiny}' först i titeln och efter kolon: klamrar skyddar ordets
     versalisering (Kime2024biblatex320, bibtexcaseprotection), så 'shiny' får
     inte bli 'Shiny'."""
-    return re.sub(r"(^\s*|:\s+)\{(?=[^\W\d_])", rf"\1{{{_KEEP_CASE}", raw or "")
+    return re.sub(r"((?:^|:\s)(?:\s|\{|\\[A-Za-z]+\{)*)\{(?=[^\W\d_])",
+                  rf"\1{{{_KEEP_CASE}", raw or "")
 
 
 def _join_title(main, sub):
@@ -1391,11 +1392,16 @@ def _title_paren(*parts):
 def _version(entry, title):
     """'Version 4.2.0' för programvara, manualer och dataset
     (UU2026apa7programvara, LUB2026apa7mjukvara, KIB2025apa7). Andra typer har
-    ingen sådan regel: ett preprints versionsnummer skrivs inte ut. En version
-    som redan står i titeln upprepas inte."""
+    ingen sådan regel: ett preprints versionsnummer skrivs inte ut. För dataset
+    anges versionen från och med den andra (KIB2025apa7). En version som redan
+    står i titeln upprepas inte; den ska då stå som ett eget ord, så att '2' inte
+    hittas i 'ggplot2' eller 'v2beta'."""
     version = safe_latex_to_text(entry.get("version", "")).strip()
-    version = re.sub(r"^(?:version\s*|v\.?\s*)(?=\d)", "", version, flags=re.IGNORECASE)
-    if not version or re.search(rf"(?<![\d.]){re.escape(version)}(?![\d.]*\d)", title):
+    version = re.sub(r"^(?:version\s+|ver\.\s*|v(?:er)?\.?\s*(?=\d))", "", version, flags=re.IGNORECASE)
+    if entry.get("entrytype", "").lower() == "dataset" and re.fullmatch(r"1(\.0)*", version):
+        return ""
+    stated = rf"(?<![\w.-])(?:v\.?)?{re.escape(version)}(?![\w-]|\.\w)"
+    if not version or re.search(stated, title, re.IGNORECASE):
         return ""
     return f"Version {version}"
 
