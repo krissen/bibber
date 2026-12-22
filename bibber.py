@@ -1582,8 +1582,12 @@ def _csl_record(key, entry):
     förlag som delas vid "and", DOI med URL-prefix, avhandlingens lärosäte."""
     rec = {f: str(v) for f, v in entry.items()
            if f not in _CSL_SKIP and not f.startswith(("bdsk-", "title_translation_"))}
-    if rec.get("url"):
-        rec["url"] = re.sub(r"\\([&%$#_{}~])", r"\1", rec["url"]).strip()
+    for field, value in rec.items():
+        if field in ("url", "doi"):
+            rec[field] = re.sub(r"\\([&%$#_{}~])", r"\1", value).strip()
+        else:
+            # Ett oskyddat % är en kommentar i LaTeX: resten av fältet föll bort.
+            rec[field] = re.sub(r"(?<!\\)%", r"\\%", value)
     if rec.get("pages"):
         rec["pages"] = _pages(rec["pages"]).replace("—", "–")
     parent = (_find_entry(entry.get("crossref", "").strip("{} ")) or (None, {}))[1]
@@ -3000,8 +3004,15 @@ def _copy_text_for_result(result, kind="reference"):
     return get_output(key, bib_data[key], STYLE)
 
 
+def _render_error(e):
+    return _msg(f"Referenserna kunde inte sättas: {e}",
+                f"The references could not be rendered: {e}")
+
+
 def _copied_label(kind="reference"):
     """Bekräftelsen säger vad som kopierades, på aktuellt språk."""
+    if kind == "error":
+        return _msg("Inget kopierat", "Nothing copied")
     if kind == "key":
         return "Nyckel kopierad" if LANGUAGE == "sv" else "Key copied"
     return "Referens kopierad" if LANGUAGE == "sv" else "Reference copied"
@@ -3018,7 +3029,11 @@ def _do_copy(index, kind="reference"):
         return
 
     result = last_shown_results[index]
-    text = _copy_text_for_result(result, kind)
+    try:
+        text = _copy_text_for_result(result, kind)
+    except bibber_csl.CslError as e:
+        print(_render_error(e))
+        return
 
     # Output till användaren: etiketten säger om det är referensen eller
     # nyckeln som ligger i urklippet.
@@ -3255,7 +3270,11 @@ def interactive_result_view_compact(results, query_terms):
     def copy_selected(kind):
         """Kopiera referens eller citekey för markerad träff och visa vad."""
         if 0 <= selected_row < len(shown):
-            text = _copy_text_for_result(shown[selected_row], kind)
+            try:
+                text = _copy_text_for_result(shown[selected_row], kind)
+            except bibber_csl.CslError as e:
+                show_popup_dialog(_render_error(e), floats, body_window, kind="error")
+                return
             copy_to_clipboard(text)
             show_popup_dialog(text, floats, body_window, kind=kind)
 
@@ -3684,8 +3703,7 @@ def main():
     try:
         _main()
     except bibber_csl.CslError as e:
-        print(_msg(f"Referenserna kunde inte sättas: {e}",
-                   f"The references could not be rendered: {e}"), file=sys.stderr)
+        print(_render_error(e), file=sys.stderr)
         sys.exit(1)
 
 

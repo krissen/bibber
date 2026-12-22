@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified for bibber: the two `container-title` conditions that suppress
-     chapter page numbers are removed, as the upstream comments prescribe.
+     chapter page numbers are removed, as the upstream comments prescribe, and
+     so is the branch that calls an article "ahead of print" because it has a
+     DOI but no volume, issue or pages. The entry does not say that.
      Upstream: citation-style-language/styles, chicago-author-date.csl at
      4af9eca6e05ade65bd30137eb8e17f91627885f4. License: CC BY-SA 3.0. -->
 <style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" initialize-with=". " page-range-format="chicago-16" version="1.0">
@@ -2418,9 +2420,6 @@
         <!-- 'ahead of print' is placed akin to a series (CMOS18 14.75) -->
         <if match="any" variable="collection-title issue number page supplement-number volume volume-title"/>
         <else-if match="any" variable="available-date status"/>
-        <else-if type="article-journal" variable="DOI issued">
-          <text term="advance-online-publication"/>
-        </else-if>
       </choose>
     </group>
   </macro>

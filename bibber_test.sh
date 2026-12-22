@@ -2446,6 +2446,8 @@ cat > "$TMP/chicago.bib" <<'EOF'
 @book{Klamrad, author = {Falk, Eva}, title = {The {BEYOND} project and life {beyond {the} city} through time}, publisher = {F}, year = {2001}, langid = {english}}
 @phdthesis{DrTva, author = {Falk, Eva}, title = {Two fields}, institution = {Department of History}, school = {Uppsala University}, year = {2001}, langid = {english}}
 @phdthesis{DrBada, author = {Falk, Eva}, title = {Two names}, institution = {Stockholm University}, school = {Stockholms universitet}, publisher = {Department Press}, year = {2001}, langid = {english}}
+@article{Forhand, author = {Falk, Eva}, title = {Early}, journaltitle = {J}, doi = {10.1/a\_b}, year = {2001}, langid = {english}}
+@book{Apostrof, author = {Falk, Eva}, title = {The '90s and the students' voice about 50% more}, publisher = {F}, year = {2001}, langid = {english}}
 @legislation{Lag, title = {Skollag}, number = {2010:800}, year = {2010}}
 @periodical{Nummer, title = {Bedre Skole}, volume = {35}, year = {2023}}
 EOF
@@ -2501,9 +2503,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
 import bibber_csl
 for raw, want in [
-    (r"a 'quoted' word", r"a ‘quoted’ word"),
-    (r"through 'mirroring'", r"{Through} ‘mirroring’"),
-    (r"'one' and 'two'", r"‘one’ and ‘two’"),
+    (r"a 'quoted' word", None),
+    (r"through 'mirroring'", r"{Through} ‘mirroring'"),
+    (r"through '90s", r"{Through} '90s"),
+    (r"The '90s and the students' voice", None),
+    (r"WITHIN and WITHOUT", r"{WITHIN} and {WITHOUT}"),
     (r"The caf\'{e} and resum\'{e}", None),
     (r"The caf{\'e} and resum{\'e}", None),
     (r"\'Etude and \'etude", None),
@@ -2520,6 +2524,28 @@ print("klar")
 PY
 )"
 check "chicago: headline() bevarar LaTeX" "klar" "$out"
+check "chicago: artikel utan volym kallas inte förhandspublicerad" "Falk, Eva. 2001. “Early.” *J*. https://doi.org/10.1/a_b." "$(chi -k Forhand)"
+check "chicago: apostrofer och % i titel" "Falk, Eva. 2001. *The ’90s and the Students’ Voice About 50% More*. F." "$(chi -k Apostrof)"
+grep -vE '^@(legislation|periodical)' "$TMP/chicago.bib" > "$TMP/chicago_ok.bib"
+out="$("$PY" "$ROOT/tools/check_added_text.py" "$TMP/chicago_ok.bib" 2>&1)"; rc=$?
+check "chicago: inget ord utan täckning i posten" "0:" "$rc:$out"
+out="$("$PY" - "$BIBBER" "$TMP/chicago.bib" 2>/dev/null <<'PY'
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[1])))
+import bibber as m
+m.load_bibtex([sys.argv[2]])
+m.STYLE, m.LANGUAGE = "chicago", "en"
+copied = []
+m.copy_to_clipboard = copied.append
+m.last_shown_results = [{"key": "Lag"}, {"key": "Smart1968"}]
+m._do_copy(0)
+m._do_copy(1)
+print(len(copied))
+PY
+)"
+contains "chicago: misslyckad kopiering sägs" "could not be rendered" "$out"
+check "chicago: sessionen fortsätter och bara den andra kopieras" "1" "$(tail -1 <<<"$out")"
 for k in Lag Nummer; do
     out="$(chi -k Smart1968 "$k")"; rc=$?
     check "chicago: $k vägras, ingen påhittad form" "1:" "$rc:$out"
