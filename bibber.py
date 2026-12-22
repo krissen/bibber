@@ -1820,10 +1820,22 @@ def _csl_record(key, entry):
         for field in ("school", "publisher", "series", "number"):
             rec.pop(field, None)
         rec.update(entrytype="thesis", type=label, institution=bibber_csl.escape(institution))
-    # Klamrarna håller ihop namnet: "Faber and Faber" är ett förlag, inte två.
+    # Klamrarna håller ihop namnet: "Faber and Faber" är ett förlag, inte två. Ett
+    # konferensnamn behåller sina versaler nedan ("The Scottish Experience").
     for field in ("publisher", "institution", "organization"):
         if rec.get(field):
             rec[field] = "{" + rec[field] + "}"
+    # Ett inledande gement ord lämnas utanför, så att stilen kan ge det versal.
+    if rec.get("eventtitle"):
+        first, rest = re.match(r"((?:[^\W\d_A-ZÅÄÖ]\w*\s+)?)(.*)", rec["eventtitle"].strip(), re.DOTALL).groups()
+        rec["eventtitle"] = first + "{" + rest + "}"
+    # "Released May 3" (CMOS18 14.169): utan månad blir ordet ensamt kvar.
+    if et == "software" and not rec.get("pubstate"):
+        month = _month_number(rec.get("month", "")) if rec.get("year") and not rec.get("date") else None
+        if month:
+            rec["month"] = str(month)
+        if month or re.match(r"\s*\d{4}-(0[1-9]|1[0-2]|2[1-4])", rec.get("date", "")):
+            rec["pubstate"] = "released"
     # langid gäller texten, inte boken den står i. I en engelsk post sätter
     # pandoc rubrikversal på alla titlar, så en bok på annat språk klamras och
     # behåller sin titel som den är. En post på annat språk lämnas orörd.

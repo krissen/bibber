@@ -3,6 +3,8 @@
      chapter page numbers are removed, as the upstream comments prescribe, and
      so is the branch that calls an article "ahead of print" because it has a
      DOI but no volume, issue or pages. The entry does not say that.
+     The default "released" for software is removed too: without a month and day
+     after it, the word stands alone. bibber sets it as `status` instead.
      Upstream: citation-style-language/styles, chicago-author-date.csl at
      4af9eca6e05ade65bd30137eb8e17f91627885f4. License: CC BY-SA 3.0. -->
 <style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" initialize-with=". " page-range-format="chicago-16" version="1.0">
@@ -3525,6 +3527,17 @@
     <choose>
       <if type="broadcast" variable="event-title issued status"/>
       <!-- on a `broadcast`, if there is an `event-title`, `status` appears with `event-date` as part of `source-event` (CMOS18 14.165) -->
+      <else-if type="software" variable="issued publisher status">
+        <choose>
+          <if match="any" variable="author chair collection-editor compiler composer contributor curator director editor editor-translator editorial-director executive-producer guest host illustrator organizer producer series-creator translator">
+            <!-- lowercase if `publisher` is adjacent -->
+            <text variable="status"/>
+          </if>
+          <else>
+            <text text-case="capitalize-first" variable="status"/>
+          </else>
+        </choose>
+      </else-if>
       <else-if variable="issued status">
         <!-- `status` specifies date type, e.g. 'effective', 'last modified', 'approved' (CMOS18 14.104 for `webpage`; CMOS18 14.159 for `standard`) -->
         <choose>
@@ -3554,26 +3567,7 @@
         <!-- `status` of a radio or TV broadcast is 'aired' if unspecified (CMOS18 14.165) -->
         <text text-case="capitalize-first" value="aired"/>
       </else-if>
-      <else-if type="software" variable="issued publisher">
-        <!-- `status` of software is 'released' if unspecified (CMOS18 14.169) -->
-        <choose>
-          <if match="any" variable="author chair collection-editor compiler composer contributor curator director editor editor-translator editorial-director executive-producer guest host illustrator organizer producer series-creator translator">
-            <!-- lowercase if `publisher` is adjacent -->
-            <text value="released"/>
-          </if>
-          <else>
-            <text text-case="capitalize-first" value="released"/>
-          </else>
-        </choose>
-      </else-if>
-      <else-if type="software" variable="original-date">
-        <!-- lowercase if `original-date` is adjacent -->
-        <text value="released"/>
-      </else-if>
-      <else-if type="software" variable="issued">
-        <!-- capitalize if `publisher` is not present -->
-        <text text-case="capitalize-first" value="released"/>
-      </else-if>
+      <!-- bibber sets `status` to "released" itself when software has a month (CMOS18 14.169); CSL cannot test for one. -->
     </choose>
   </macro>
   <!-- 4.7. Locator (including page references) -->
