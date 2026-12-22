@@ -2790,5 +2790,22 @@ check "konferens utan plats, @misc" "Ek, B. (2010). *Bidrag*. Dagen." "$(urun --
 check "plats utan konferens skrivs inte ut" "Ek, B. (2010). *Manus*." "$(urun --lang sv -k Ort)"
 check "publicerad konferensvolym är oförändrad" "Ek, B. (2010). Bidrag. I *Volymen*." "$(urun --lang sv -k Volym)"
 
+# Klamrade ord behåller sin skrivning, var i titeln de än står
+cat > "$TMP/klamrar.bib" <<'BIB'
+@misc{Forst, author = {Ek, Bo}, year = {2020}, title = {{shiny}: ett ramverk}}
+@misc{Kolon, author = {Ek, Bo}, year = {2020}, title = {om verktyg: {ggplot2} i bruk}}
+@misc{Under, author = {Ek, Bo}, year = {2020}, title = {verktyg}, subtitle = {{iOS} i skolan}}
+@misc{Oklamrad, author = {Ek, Bo}, year = {2020}, title = {shiny: ett ramverk}}
+@misc{Accent, author = {Ek, Bo}, year = {2020}, title = {{\'e}cole}}
+@incollection{Bok, author = {Ek, Bo}, year = {2020}, title = {Kapitel}, booktitle = {{knitr} i praktiken}}
+BIB
+krun() { "$PY" "$BIBBER" -b "$TMP/klamrar.bib" --lang sv -k "$1" 2>/dev/null; }
+check "klamrat ord först i titeln" "Ek, B. (2020). *shiny: Ett ramverk*." "$(krun Forst)"
+check "klamrat ord efter kolon" "Ek, B. (2020). *Om verktyg: ggplot2 i bruk*." "$(krun Kolon)"
+check "klamrat ord först i undertiteln" "Ek, B. (2020). *Verktyg: iOS i skolan*." "$(krun Under)"
+check "oklamrat ord får versal" "Ek, B. (2020). *Shiny: Ett ramverk*." "$(krun Oklamrad)"
+check "klamrad accent är inget skyddat ord" "Ek, B. (2020). *École*." "$(krun Accent)"
+check "klamrat ord i boktiteln" "Ek, B. (2020). Kapitel. I *knitr i praktiken*." "$(krun Bok)"
+
 printf 'PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

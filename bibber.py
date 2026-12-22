@@ -804,16 +804,29 @@ def _msg(sv, en):
     return sv if LANGUAGE == "sv" else en
 
 
+# Osynligt tecken (WORD JOINER) framför ett klamrat ord, så att
+# versaliseringen inte ser bokstaven. Tas bort innan titeln lämnar _join_title.
+_KEEP_CASE = "\u2060"
+
+
 def _cap_after_colon(text):
     """APA: versal på första bokstaven efter kolon i titel. Inget annat ändras."""
-    return re.sub(r":(\s+)(\W*)(\w)",
+    return re.sub(rf":(\s+)([^\w{_KEEP_CASE}]*)(\w)",
                   lambda m: f":{m.group(1)}{m.group(2)}{m.group(3).upper()}", text)
 
 
+def _mark_protected(raw):
+    """Märker '{shiny}' först i titeln och efter kolon: klamrar skyddar ordets
+    versalisering (Kime2024biblatex320, bibtexcaseprotection), så 'shiny' får
+    inte bli 'Shiny'."""
+    return re.sub(r"(^\s*|:\s+)\{(?=[^\W\d_])", rf"\1{{{_KEEP_CASE}", raw or "")
+
+
 def _join_title(main, sub):
-    """Huvudtitel + undertitel med kolon, första bokstaven versal."""
-    main = safe_latex_to_text(main or "").strip()
-    sub = safe_latex_to_text(sub or "").strip()
+    """Huvudtitel + undertitel med kolon, första bokstaven versal om ordet inte
+    är klamrat."""
+    main = safe_latex_to_text(_mark_protected(main)).strip()
+    sub = safe_latex_to_text(_mark_protected(sub)).strip()
     if sub:
         sub = sub[0].upper() + sub[1:]
         if not main:
@@ -825,7 +838,7 @@ def _join_title(main, sub):
             main = f"{main.rstrip(' :')}: {sub}"
     if main:
         main = main[0].upper() + main[1:]
-    return _cap_after_colon(main)
+    return _cap_after_colon(main).replace(_KEEP_CASE, "")
 
 
 def _unbracket(raw):
