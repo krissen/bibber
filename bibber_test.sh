@@ -2681,6 +2681,15 @@ cat > "$TMP/trans.bib" <<'EOF'
 @book{Kos, author = {Koselleck, Reinhart}, editor = {Franzel, Sean and Hoffmann, Stefan-Ludwig}, translator = {Franzel, Sean and Hoffmann, Stefan-Ludwig}, title = {Sediments of time}, year = {2018}}
 @book{Malory, author = {Malory, Thomas}, editor = {Field, P. J. C.}, title = {Le morte d'Arthur}, publisher = {D. S. Brewer}, year = {2017}}
 @book{Bada, author = {Ek, Bo}, editor = {Niemi, Kim}, translator = {Dahl, Eva}, title = {Bok}, edition = {3}, titleaddon = {Ljudbok}, year = {2020}}
+@book{Samma2, author = {Ek, Bo}, editor = {Bo Ek}, title = {Bok}, year = {2021}}
+@book{Omvant, author = {Freud, Sigmund}, editor = {Strachey, James}, translator = {James Strachey}, title = {Bok}, year = {2011}}
+@book{Tva, author = {Freud, Sigmund}, editor = {Strachey, James}, translator = {Strachey, John}, title = {Bok}, year = {2012}}
+@book{Komp, author = {Doe, Jane}, editor = {Ek, Bo}, editortype = {compiler}, title = {Bok}, year = {2020}}
+@collection{Komp2, editor = {Ek, Bo}, editortype = {compiler}, title = {Samling}, year = {2020}}
+@incollection{Komp3, author = {Doe, Jane}, title = {Kapitel}, editor = {Ek, Bo}, editortype = {compiler}, booktitle = {Samling}, pages = {1--9}, year = {2020}}
+@collection{Uttalad, editor = {Ek, Bo}, editortype = {editor}, title = {Samling}, year = {2019}}
+@book{Cirka, author = {Ek, Bo}, title = {Bok}, year = {2020}, origdate = {1850~}}
+@book{Osaker, author = {Ek, Bo}, title = {Bok}, year = {2020}, origdate = {1850%}}
 @book{Samma, author = {Ek, Bo}, editor = {Ek, Bo}, title = {Bok}, year = {2020}, origdate = {2020}}
 @book{Lotus, title = {The Lotus Sutra}, translator = {Kubo, Tsugunari and Yuyama, Akira}, publisher = {Numata Center}, year = {2007}}
 @article{Piaget, author = {Piaget, Jean}, title = {Intellectual evolution}, translator = {Bliss, J. and Furth, H.}, journaltitle = {Human Development}, volume = {15}, number = {1}, pages = {1--12}, year = {1972}, origdate = {1970}, doi = {10.1159/000271225}}
@@ -2699,6 +2708,15 @@ check "redaktör och översättare i ett, en" \
     "Freud, S. (2010). *Civilization and its discontents* (J. Strachey, Ed. & Trans.). Norton. (Original work published 1930)." "$(trun --lang en -k Freud)"
 check "redaktör och översättare i ett, sv" \
     "Freud, S. (2010). *Civilization and its discontents* (J. Strachey, red. & övers.). Norton. (Originalarbete publicerat 1930)." "$(trun --lang sv -k Freud)"
+check "redaktör = författare i annan namnform" "Ek, B. (2021). *Bok*." "$(trun --lang sv -k Samma2)"
+check "redaktör = översättare i annan namnform" "Freud, S. (2011). *Bok* (J. Strachey, red. & övers.)." "$(trun --lang sv -k Omvant)"
+check "redaktör och översättare med samma initial är två personer" "Freud, S. (2012). *Bok* (J. Strachey, Ed.; J. Strachey, Trans.)." "$(trun --lang en -k Tva)"
+check "editortype: annan roll än redaktör skrivs inte som Red., parentes" "Doe, J. (2020). *Bok*." "$(trun --lang sv -k Komp)"
+check "editortype: annan roll, författarplatsen" "Ek, B. (2020). *Samling*." "$(trun --lang sv -k Komp2)"
+check "editortype: annan roll, kapitel" "Doe, J. (2020). Kapitel. In B. Ek, *Samling* (pp. 1–9)." "$(trun --lang en -k Komp3)"
+check "editortype = editor" "Ek, B. (Ed.). (2019). *Samling*." "$(trun --lang en -k Uttalad)"
+check "originalår: cirka skrivs inte som säkert" "Ek, B. (2020). *Bok*. (Originalarbete publicerat 1850~)." "$(trun --lang sv -k Cirka)"
+check "originalår: osäkert cirka" "Ek, B. (2020). *Bok*. (Original work published 1850%)." "$(trun --lang en -k Osaker)"
 check "två redaktörer som översatt" \
     "Koselleck, R. (2018). *Sediments of time* (S. Franzel & S.-L. Hoffmann, Eds. & Trans.)." "$(trun --lang en -k Kos)"
 check "redaktör till verk med författare" \

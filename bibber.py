@@ -1315,6 +1315,23 @@ def _journal_part(entry, journal, translation=""):
     return ", ".join(parts)
 
 
+def _same_people(a, b):
+    """Samma personer oavsett namnform: 'Jane Doe' och 'Doe, Jane'. Hela namnen
+    jämförs, inte initialerna: James och John Strachey är två personer."""
+    def people(raw):
+        names, others = _name_list(raw)
+        return [_parse_name(n) for n in names], others
+    return people(a) == people(b)
+
+
+def _editor_label(entry, count, suffix=""):
+    """'Red.', eller '' när `editortype` säger att personen har en annan roll
+    (compiler, translator …; Kime2024biblatex320). Rollen gissas aldrig."""
+    if entry.get("editortype", "").strip().lower() not in ("", "editor"):
+        return ""
+    return _labels()[("ed1" if count == 1 else "edn") + suffix]
+
+
 def _contributors(entry):
     """Redaktör och översättare i parentes efter titeln, utan parentestecknen.
 
@@ -1322,7 +1339,9 @@ def _contributors(entry):
     UU2026apa7oversatta: "samma sätt oavsett publikationstyp"). Redaktören står
     här bara för ett fristående verk som också har en författare
     (PurdueOWL2026apa7books, "Edited book with an author or authors"); annars
-    står redaktören på författarplatsen eller i "I …"-ledet."""
+    står redaktören på författarplatsen eller i "I …"-ledet. Olika roller
+    skiljs åt med semikolon (USC2026apa7books: "T. Translator, Trans.;
+    N. Narrator, Narr.")."""
     lab = _labels()
 
     def names(raw):
@@ -1331,14 +1350,15 @@ def _contributors(entry):
     author = entry.get("author", "").strip()
     editor = entry.get("editor", "").strip()
     translator = entry.get("translator", "").strip()
-    if entry.get("entrytype", "").lower() not in WHOLE_WORK_TYPES or not author or editor == author:
+    count = len(_split_names(editor))
+    if (entry.get("entrytype", "").lower() not in WHOLE_WORK_TYPES or not author
+            or _same_people(editor, author) or not _editor_label(entry, count)):
         editor = ""
-    ed = "ed1" if len(_split_names(editor)) == 1 else "edn"
-    if editor and editor == translator:
-        return f"{names(editor)}, {lab[ed + '_trans']}"
+    if editor and _same_people(editor, translator):
+        return f"{names(editor)}, {_editor_label(entry, count, '_trans')}"
     parts = []
     if editor:
-        parts.append(f"{names(editor)}, {lab[ed]}")
+        parts.append(f"{names(editor)}, {_editor_label(entry, count)}")
     if translator:
         parts.append(f"{names(translator)}, {lab['trans']}")
     return "; ".join(parts)
@@ -1353,7 +1373,10 @@ def _title_paren(*parts):
 def _original_year(entry, yr):
     """'(Originalarbete publicerat 2000).' när origdate skiljer sig från året.
     Står sist, efter länken (UU2026apa7oversatta, UU2026apa7translations)."""
-    orig = safe_latex_to_text(entry.get("origdate", "") or entry.get("origyear", "")).strip()
+    raw = (entry.get("origdate", "") or entry.get("origyear", "")).strip()
+    # '1850~', '1850?' och '1850%' är osäkra år (Kime2024biblatex320). LaTeX-
+    # avkodningen tar bort tecknet, så värdet skrivs som det står.
+    orig = raw if re.search(r"\d[~?%]", raw) else safe_latex_to_text(raw).strip()
     orig = re.sub(r"^(\d{4})-\d{2}(-\d{2})?$", r"\1", orig)
     if not orig or orig == yr:
         return ""
@@ -1402,8 +1425,8 @@ def generate_apa(entry, key=None, year_suffix=""):
     anonymous = not raw_author and bool(_work_title(entry))
     authors_str = _author_lead(raw_author) if raw_author else _join_names([])
     if is_editor:
-        n_ed = len(_split_names(raw_author))
-        authors_str += f" ({lab['ed1'] if n_ed == 1 else lab['edn']})"
+        role = _editor_label(entry, len(_split_names(raw_author)))
+        authors_str += f" ({role})" if role else ""
     if not authors_str.endswith("."):
         # APA: punkt efter författarledet även för organisationer ("Skolverket.")
         authors_str += "."
@@ -1486,10 +1509,10 @@ def generate_apa(entry, key=None, year_suffix=""):
         title_end = len(body)
         if bk:
             body += f"{lab['in']} "
-            if raw_ed and raw_ed != raw_author:
+            if raw_ed and not _same_people(raw_ed, raw_author):
                 eds = _person_list(raw_ed, given_first=True)
-                n_ed = len(_split_names(raw_ed))
-                body += f"{_join_names(eds, given_first=True)} ({lab['ed1'] if n_ed == 1 else lab['edn']}), "
+                role = _editor_label(entry, len(_split_names(raw_ed)))
+                body += f"{_join_names(eds, given_first=True)}{f' ({role})' if role else ''}, "
             body += f"*{bk}*"
             paren = [x for x in (edition, f"{_page_label(pp)} {pp}" if pp else "") if x]
             if paren:
