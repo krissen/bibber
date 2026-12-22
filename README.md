@@ -134,7 +134,7 @@ research:
 - unpublished works
 - software and data sets
 - web pages and miscellaneous entries
-- Swedish statutes (`@legislation`)
+- Swedish and US statutes (`@legislation`; a US statute has its code in `location`)
 
 A few rules that go beyond the obvious:
 

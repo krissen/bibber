@@ -540,9 +540,15 @@ def _escape_percent(raw):
     return re.sub(r"(?<!\\)%", r"\\%", raw)
 
 
+# Tecken som pylatexenc saknar och annars tappar utan att säga det.
+_LATEX_SYMBOLS = {"S": "§", "P": "¶", "copyright": "©", "pounds": "£"}
+
+
 def safe_latex_to_text(x):
     try:
-        return _latex_converter.latex_to_text(_escape_percent(x or ""))
+        x = re.sub(r"(?<!\\)\\(S|P|copyright|pounds)(?![A-Za-z])",
+                   lambda m: _LATEX_SYMBOLS[m[1]], x or "")
+        return _latex_converter.latex_to_text(_escape_percent(x))
     except Exception:
         return x or ""
 
@@ -1277,6 +1283,23 @@ def _sfs(raw, series):
     return raw
 
 
+def _statute(entry, addition=""):
+    """Amerikansk lag: 'Civil Rights Act of 1964, 42 U.S.C. § 2000e (1964)', eller ''.
+
+    Formen är Purdues (PurdueOWLndapa7legal: "Name of Act, Title # Source §
+    Section # (Year). URL"), utan kursiv titel och utan upphov. Lagrummet står i
+    `location`, som i biblatex-apa (Kime2023biblatexapa917). En ort i samma fält
+    är inget lagrum; det måste ha en siffra. addition (översättning och
+    beskrivning) står direkt efter titeln."""
+    code = safe_latex_to_text(entry.get("location", "")).strip().rstrip(",")
+    if entry.get("number", "").strip() or not re.search(r"\d", code):
+        return ""
+    code = re.sub(r"\bet seq\b", "*et seq*", code)
+    year = entry.get("year", "").strip() or entry.get("date", "")[:4]
+    title = _join_title(entry.get("title", ""), entry.get("subtitle", ""))
+    return f"{title}{addition}, {code}" + (f" ({year})" if year else "")
+
+
 def _legislation_parts(entry):
     """(beteckning, titel, lydelse) för en @legislation-post."""
     series = safe_latex_to_text(entry.get("series", "")).strip() or "SFS"
@@ -1524,6 +1547,10 @@ def generate_apa(entry, key=None, year_suffix=""):
     # står inom hakparentes efter titeln (Mentur2026apa7title), i `titleaddon`.
 
     if et in LEGISLATION_TYPES:
+        statute = _statute(entry, tr + addon)
+        if statute:
+            body = statute if statute.endswith(".") else statute + "."
+            return _tidy_space(f"{body} {link}") if link else _tidy_space(body)
         designation, ltitle, version = _legislation_parts(entry)
         body = f"{designation}. " if designation else ""
         body += f"*{ltitle or title}*{tr}{addon}"
@@ -2193,12 +2220,24 @@ def _sort_name_element(raw_name):
             _sort_text(_initials(parts.first)), _sort_text(jr_text))
 
 
+def _law_lead(entry):
+    """Det en lag börjar med i utskriften: 'SFS 2010:800' eller den amerikanska
+    lagens namn. '' när upphovet eller titeln inleder, som i andra poster."""
+    if entry.get("entrytype", "").lower() not in LEGISLATION_TYPES:
+        return ""
+    if entry.get("number", "").strip():
+        return _legislation_parts(entry)[0]
+    return _statute(entry)
+
+
 def _author_element(entry):
     """(rått namn, redaktörsflagga) för en post.
 
     Författaren; annars redaktören, utom i ett kapitel där `editor` är
     bokens redaktör och inte upphovsman (som i generate_apa).
     """
+    if _law_lead(entry):
+        return "", False
     is_chapter = entry.get("entrytype", "").lower() in ("incollection", "inbook")
     raw = entry.get("author", "")
     if not is_chapter and not raw.strip():
@@ -2242,7 +2281,7 @@ def _author_sort_key(entry):
     """
     raw, is_editor = _author_element(entry)
     if not raw.strip():
-        title = _work_title(entry)
+        title = _law_lead(entry) or _work_title(entry)
         if (entry.get("entrytype", "").lower() == "periodical"
                 and title == _join_title(entry.get("title", ""), entry.get("subtitle", ""))):
             # Nummer utan egen titel: beteckningen skrivs först, så sortera på den.
@@ -2463,6 +2502,9 @@ def build_standard_reference_short(entry):
 
     et= entry.get("entrytype","").lower()
     if et in LEGISLATION_TYPES:
+        statute = _statute(entry)
+        if statute:
+            return statute.replace("*", "")
         designation, ltitle, _ = _legislation_parts(entry)
         return f"{designation}. {ltitle or t}" if designation else (ltitle or t)
     if et=="article":
